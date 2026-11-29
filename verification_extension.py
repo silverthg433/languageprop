@@ -1,0 +1,468 @@
+from typing import List, Dict, Optional
+import random
+import os
+import io
+import math
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+try:
+    from docx import Document
+    from docx.shared import Inches
+except Exception:
+    Document = None
+
+try:
+    from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
+                                 QPushButton, QMessageBox, QFileDialog)
+    from PyQt5.QtWidgets import QApplication, QProgressDialog
+    from PyQt5.QtCore import Qt
+except Exception:
+    QWidget = object
+    QApplication = None
+    QProgressDialog = None
+
+
+class VerificationSuite:
+    def __init__(self, app_reference):
+        self.app = app_reference
+        self.russian_alphabet = list("абвгдеёжзийклмнопрстуфхцчшщъыьэюя")
+        self.russian_alphabet += [c.upper() for c in self.russian_alphabet]
+        self.phonetic_map = self._build_phonetic_map()
+
+    def _build_phonetic_map(self) -> Dict[str, List[str]]:
+        pm = {
+            'в': ['ф'], 'ф': ['в'],
+            'г': ['к'], 'к': ['г'],
+            'з': ['с'], 'с': ['з'],
+            'т': ['д'], 'д': ['т'],
+            'о': ['а'], 'а': ['о'],
+            'и': ['ы'], 'ы': ['и'],
+            'е': ['э', 'ё'], 'ё': ['е'],
+            'ш': ['щ'], 'щ': ['ш'],
+            'л': ['р'], 'р': ['л']
+        }
+        for k in list(pm.keys()):
+            pm[k.upper()] = [x.upper() for x in pm[k]]
+        return pm
+
+    def _distort_word(self, word: str, noise_type: str, level_percent: int) -> str:
+        if not word:
+            return word
+        lvl = max(0, min(100, int(level_percent)))
+        letters = list(word)
+
+        rand_char = lambda: random.choice(self.russian_alphabet)
+
+        if noise_type == 'substitute':
+            for i in range(len(letters)):
+                if random.randint(0, 99) < lvl:
+                    letters[i] = rand_char()
+
+        elif noise_type == 'delete':
+            letters = [ch for ch in letters if random.randint(0, 99) >= lvl]
+            if not letters:
+                letters = [word[0]]
+
+        elif noise_type == 'insert':
+            i = 0
+            while i < len(letters):
+                if random.randint(0, 99) < lvl:
+                    letters.insert(i, rand_char())
+                    i += 1
+                i += 1
+
+        elif noise_type == 'transpose':
+            i = 0
+            while i < len(letters) - 1:
+                if random.randint(0, 99) < lvl:
+                    letters[i], letters[i + 1] = letters[i + 1], letters[i]
+                    i += 2
+                else:
+                    i += 1
+
+        elif noise_type == 'vowel_drop':
+            vowels = set(list('аеёиоуыэюяАЕЁИОУЫЭЮЯ'))
+            letters = [ch for ch in letters if (ch not in vowels) or random.randint(0, 99) >= lvl]
+            if not letters:
+                letters = [word[0]]
+
+        elif noise_type == 'mixed':
+            # apply a cascade of smaller-level distortions
+            letters = list(self._distort_word(''.join(letters), 'substitute', min(100, lvl // 2)))
+            letters = list(self._distort_word(''.join(letters), 'delete', min(100, lvl // 3)))
+            letters = list(self._distort_word(''.join(letters), 'transpose', min(100, lvl // 4)))
+
+        elif noise_type == 'phonetic_subs':
+            # replace by phonetically similar letters with prob lvl%
+            for i, ch in enumerate(letters):
+                if random.randint(0, 99) < lvl:
+                    subs = self.phonetic_map.get(ch, None)
+                    if subs:
+                        letters[i] = random.choice(subs)
+                    else:
+                        if random.randint(0, 99) < 10:
+                            letters[i] = rand_char()
+
+        elif noise_type == 'ocr_like':
+            # common OCR confusions (coarse) with prob lvl%
+            ocr_map = {
+                'о': 'о', '0': 'о', 'с': 'с', 'е': 'е', 'а': 'а', 'р': 'р',
+                'т': 'т', 'м': 'м', 'и': 'и', 'н': 'п'  # random examples — extend as needed
+            }
+            for i, ch in enumerate(letters):
+                if random.randint(0, 99) < lvl:
+                    if ch.lower() in ocr_map:
+                        letters[i] = ocr_map[ch.lower()]
+                    else:
+                        letters[i] = rand_char()
+
+        else:
+            pass
+
+        return ''.join(letters)
+
+    def _generate_distorted_list(self, base_list: List[str], noise_type: str, level_percent: int,
+                                 seed: Optional[int] = None) -> List[str]:
+        if seed is not None:
+            random.seed(seed)
+        distorted = [self._distort_word(w, noise_type, level_percent) for w in base_list]
+        return distorted
+
+    def _compute_ranks_for_pairing(self, listA: List[str], listB: List[str]):
+        transA = [self.app.dolgopolsky_transform(w, self.app.transform_type) for w in listA]
+        transB = [self.app.dolgopolsky_transform(w, self.app.transform_type) for w in listB]
+        mat = self.app.create_similarity_matrix(transA, transB)
+        N = mat.shape[0]
+        ranks = np.zeros(N, dtype=int)
+        scores = np.zeros(N, dtype=float)
+        higher_better = (self.app.metric_type < 3)
+        for i in range(N):
+            row = mat[i, :]
+            order = np.argsort(-row) if higher_better else np.argsort(row)
+            pos = int(np.where(order == i)[0][0])
+            ranks[i] = pos + 1
+            scores[i] = row[i]
+        return ranks, scores
+
+    def run_verification_suite(self,
+                               base_list: Optional[List[str]] = None,
+                               noise_types: Optional[List[str]] = None,
+                               levels: Optional[List[int]] = None,
+                               trials: int = 5,
+                               seed: Optional[int] = None,
+                               progress_callback=None):
+        if base_list is None:
+            try:
+                base_list = self.app.words_set1
+            except Exception:
+                raise ValueError('No base_list provided and app has no words_set1')
+
+        if noise_types is None:
+            noise_types = ['substitute', 'delete', 'insert', 'transpose',
+                           'vowel_drop', 'mixed', 'phonetic_subs', 'ocr_like']
+        if levels is None:
+            levels = [0, 10, 20, 30, 40, 50]
+
+        results = {}
+        total_points = len(noise_types) * len(levels) * trials
+        cnt = 0
+
+        for noise in noise_types:
+            results[noise] = {}
+            for lvl in levels:
+                aggr = {'top1': [], 'top5': [], 'top10': [], 'mrr': [], 'avgrank': [], 'avgscore': []}
+                sample_B_for_level = None
+                for t in range(trials):
+                    cnt += 1
+                    if progress_callback:
+                        progress_callback(int(100 * cnt / total_points), f"{noise} {lvl}% trial {t + 1}/{trials}")
+
+                    B = self._generate_distorted_list(base_list, noise, lvl, seed=(None if seed is None else seed + t))
+                    if t == 0:
+                        sample_B_for_level = list(B)
+
+                    ranks, scores = self._compute_ranks_for_pairing(base_list, B)
+
+                    N = len(ranks)
+                    top1 = float(np.mean((ranks <= 1).astype(float)))
+                    top5 = float(np.mean((ranks <= 5).astype(float))) if N >= 5 else float(
+                        np.mean((ranks <= N).astype(float)))
+                    top10 = float(np.mean((ranks <= 10).astype(float))) if N >= 10 else float(
+                        np.mean((ranks <= N).astype(float)))
+                    mrr = float(np.mean(1.0 / ranks))
+                    avgrank = float(np.mean(ranks))
+                    avgscore = float(np.mean(scores))
+
+                    aggr['top1'].append(top1)
+                    aggr['top5'].append(top5)
+                    aggr['top10'].append(top10)
+                    aggr['mrr'].append(mrr)
+                    aggr['avgrank'].append(avgrank)
+                    aggr['avgscore'].append(avgscore)
+
+                results[noise][lvl] = {
+                    'Top1': float(np.mean(aggr['top1'])),
+                    'Top5': float(np.mean(aggr['top5'])),
+                    'Top10': float(np.mean(aggr['top10'])),
+                    'MRR': float(np.mean(aggr['mrr'])),
+                    'AvgRank': float(np.mean(aggr['avgrank'])),
+                    'AvgScore': float(np.mean(aggr['avgscore'])),
+                    'examples': [(orig, dist) for orig, dist in zip(base_list, (sample_B_for_level or []))]
+                }
+        return results
+
+    def export_results_to_excel(self, results: Dict, filename: str):
+        os.makedirs(os.path.dirname(filename) or '.', exist_ok=True)
+
+        with pd.ExcelWriter(filename, engine='openpyxl') as writer:
+            for noise, table in results.items():
+                rows = []
+                for lvl in sorted(k for k in table.keys() if isinstance(k, (int, float))):
+                    r = table[lvl]
+                    rows.append({'Level': lvl,
+                                 'Top1': r['Top1'], 'Top5': r['Top5'], 'Top10': r['Top10'],
+                                 'MRR': r['MRR'], 'AvgRank': r['AvgRank'], 'AvgScore': r['AvgScore']})
+                df_metrics = pd.DataFrame(rows)
+                safe_metrics_name = f"{noise[:20]}_metrics"
+                safe_metrics_name = safe_metrics_name[:31]
+                if df_metrics.empty:
+                    df_metrics = pd.DataFrame([{'Level': None, 'Top1': None, 'Top5': None, 'Top10': None, 'MRR': None,
+                                                'AvgRank': None, 'AvgScore': None}])
+                df_metrics.to_excel(writer, sheet_name=safe_metrics_name, index=False)
+                ex_rows = []
+                for lvl in sorted(k for k in table.keys() if isinstance(k, (int, float))):
+                    ex_list = table[lvl].get('examples', [])
+                    for idx, (orig, dist) in enumerate(ex_list, start=1):
+                        ex_rows.append({'Level': lvl, 'Index': idx, 'Orig': orig, 'Distorted': dist})
+                df_examples = pd.DataFrame(ex_rows)
+                safe_examples_name = f"{noise[:20]}_examples"
+                safe_examples_name = safe_examples_name[:31]
+                if df_examples.empty:
+                    df_examples = pd.DataFrame([{'Level': None, 'Index': None, 'Orig': None, 'Distorted': None}])
+                df_examples.to_excel(writer, sheet_name=safe_examples_name, index=False)
+
+        return filename
+
+    def _save_plots(self, results: Dict, out_dir: str = '.') -> List[str]:
+        os.makedirs(out_dir, exist_ok=True)
+        pngs = []
+        for noise, table in results.items():
+            levels_sorted = sorted(k for k in table.keys() if isinstance(k, (int, float)))
+            if not levels_sorted:
+                continue
+            mrrs = [table[l]['MRR'] for l in levels_sorted]
+            top1s = [table[l]['Top1'] for l in levels_sorted]
+
+            plt.figure(figsize=(7, 3.5))
+            plt.plot(levels_sorted, top1s, marker='o', label='Top-1')
+            plt.plot(levels_sorted, mrrs, marker='s', label='MRR')
+            plt.xlabel('Noise level (%)')
+            plt.ylabel('Value')
+            plt.title(
+                f"Verification: {noise} (transform={getattr(self.app, 'transform_type', '?')}, metric={getattr(self.app, 'metric_type', '?')})")
+            plt.legend()
+            plt.grid(True)
+            fname = os.path.join(out_dir, f"verif_{noise}.png")
+            plt.tight_layout()
+            plt.savefig(fname)
+            plt.close()
+
+            pngs.append(fname)
+        return pngs
+
+    def export_results_to_word(self, results: Dict, filename: str, include_plots: bool = True):
+        if Document is None:
+            raise RuntimeError('python-docx not installed (pip install python-docx)')
+        doc = Document()
+        doc.add_heading('Verification report', level=1)
+        doc.add_paragraph('Automatically generated verification results.')
+
+        for noise, table in results.items():
+            doc.add_heading(f'Noise: {noise}', level=2)
+            rows = sorted((k, v) for k, v in table.items() if isinstance(k, (int, float)))
+            t = doc.add_table(rows=1, cols=7)
+            hdr = t.rows[0].cells
+            hdr[0].text = 'Level';
+            hdr[1].text = 'Top1';
+            hdr[2].text = 'Top5';
+            hdr[3].text = 'Top10';
+            hdr[4].text = 'MRR';
+            hdr[5].text = 'AvgRank';
+            hdr[6].text = 'AvgScore'
+            for lvl, vals in rows:
+                row_cells = t.add_row().cells
+                row_cells[0].text = str(lvl)
+                row_cells[1].text = f"{vals['Top1']:.4f}"
+                row_cells[2].text = f"{vals['Top5']:.4f}"
+                row_cells[3].text = f"{vals['Top10']:.4f}"
+                row_cells[4].text = f"{vals['MRR']:.4f}"
+                row_cells[5].text = f"{vals['AvgRank']:.2f}"
+                row_cells[6].text = f"{vals['AvgScore']:.4f}"
+
+            doc.add_paragraph('Примеры искажений (уровень: слово -> искажённое):', style=None)
+            for lvl, vals in rows:
+                ex = vals.get('examples', [])
+                if not ex:
+                    continue
+                doc.add_paragraph(f'Level {lvl}:', style='Intense Quote')
+                max_rows = min(len(ex), 1000)
+                t_ex = doc.add_table(rows=1, cols=3)
+                hdr = t_ex.rows[0].cells
+                hdr[0].text = 'Index';
+                hdr[1].text = 'Orig';
+                hdr[2].text = 'Distorted'
+                for i, (orig, dist) in enumerate(ex[:max_rows], start=1):
+                    rc = t_ex.add_row().cells
+                    rc[0].text = str(i)
+                    rc[1].text = str(orig)
+                    rc[2].text = str(dist)
+
+        if include_plots:
+            pngs = self._save_plots(results, out_dir=os.path.dirname(filename) or '.')
+            doc.add_page_break()
+            doc.add_heading('Plots', level=1)
+            for p in pngs:
+                try:
+                    doc.add_picture(p, width=Inches(6))
+                except Exception:
+                    pass
+        doc.save(filename)
+        return filename
+
+    def create_ui_widget(self):
+        if QWidget is object:
+            return None
+
+        w = QWidget()
+        v = QVBoxLayout()
+
+        hl1 = QHBoxLayout()
+        hl1.addWidget(QLabel('Levels (%):'))
+        self.levels_edit = QLineEdit()
+        self.levels_edit.setPlaceholderText('e.g. 0,10,20,30,40,50')
+        self.levels_edit.setText('0,10,20,30,40,50')
+        hl1.addWidget(self.levels_edit)
+        v.addLayout(hl1)
+
+        hl2 = QHBoxLayout()
+        hl2.addWidget(QLabel('Trials:'))
+        self.trials_edit = QLineEdit()
+        self.trials_edit.setPlaceholderText('e.g. 5')
+        self.trials_edit.setText('5')
+        hl2.addWidget(self.trials_edit)
+        v.addLayout(hl2)
+
+        btn_run = QPushButton('Верификация')
+        btn_run.setToolTip('Запустить верификацию метода')
+        btn_export_xlsx = QPushButton('Excel')
+        btn_export_xlsx.setToolTip('Экспортировать последние результаты в Excel (.xlsx)')
+        btn_export_docx = QPushButton('Word')
+        btn_export_docx.setToolTip('Экспортировать последние результаты в Word (.docx) с графиками')
+
+        for b in [btn_run, btn_export_xlsx, btn_export_docx]:
+            b.setMinimumWidth(160)
+            b.setMinimumHeight(36)
+
+        btn_run.clicked.connect(self._on_run_clicked)
+        btn_export_xlsx.clicked.connect(self._on_export_xlsx)
+        btn_export_docx.clicked.connect(self._on_export_docx)
+
+        btn_row = QHBoxLayout()
+        btn_row.addWidget(btn_run)
+        btn_row.addWidget(btn_export_xlsx)
+        btn_row.addWidget(btn_export_docx)
+        v.addLayout(btn_row)
+
+        w.setLayout(v)
+        self._last_results = None
+        return w
+
+    def _on_run_clicked(self):
+        try:
+            levels_text = getattr(self, 'levels_edit', None).text().strip() if getattr(self, 'levels_edit',
+                                                                                       None) is not None else ''
+            if levels_text:
+                try:
+                    levels = [int(x.strip()) for x in levels_text.split(',') if x.strip() != '']
+                except Exception:
+                    QMessageBox.warning(None, 'Ошибка', 'Levels должны быть через запятую: например 0,10,20')
+                    return
+            else:
+                levels = [0, 10, 20, 30, 40, 50]
+
+            try:
+                trials = int(getattr(self, 'trials_edit', None).text().strip()) if getattr(self, 'trials_edit',
+                                                                                           None) and self.trials_edit.text().strip() else 5
+            except Exception:
+                trials = 5
+
+            progress = None
+            if QProgressDialog is not None:
+                progress = QProgressDialog('Выполняется верификация...', 'Отмена', 0, 100)
+                progress.setWindowModality(Qt.ApplicationModal)
+                progress.setMinimumDuration(200)
+                progress.setValue(0)
+
+            cancelled = {'flag': False}
+
+            def progress_cb(pct, msg):
+                if progress is not None:
+                    if progress.wasCanceled():
+                        cancelled['flag'] = True
+                    progress.setLabelText(msg)
+                    progress.setValue(int(pct))
+                QApplication.processEvents()
+
+            res = self.run_verification_suite(base_list=getattr(self.app, 'words_set1', None),
+                                              levels=levels, trials=trials,
+                                              seed=None, progress_callback=progress_cb)
+            if progress is not None:
+                progress.setValue(100)
+                progress.close()
+
+            if cancelled['flag']:
+                QMessageBox.information(None, 'Отменено', 'Верификация была отменена.')
+                return
+
+            self._last_results = res
+            QMessageBox.information(None, 'Готово', 'Верификация завершена успешно.')
+
+        except Exception as e:
+            import traceback, sys
+            tb = traceback.format_exc()
+            print(tb, file=sys.stderr)
+            try:
+                QMessageBox.critical(None, 'Ошибка при верификации', str(e) + '\n\nПодробности в консоли.')
+            except Exception:
+                pass
+
+    def _on_export_xlsx(self):
+        if self._last_results is None:
+            QMessageBox.warning(None, 'No results', 'Run verification first')
+            return
+        fname, _ = QFileDialog.getSaveFileName(None, 'Save Excel', 'verification_report.xlsx', 'Excel files (*.xlsx)')
+        if not fname:
+            return
+        try:
+            self.export_results_to_excel(self._last_results, fname)
+            QMessageBox.information(None, 'Saved', f'Saved to {fname}')
+        except Exception as e:
+            QMessageBox.critical(None, 'Error', str(e))
+
+    def _on_export_docx(self):
+        if self._last_results is None:
+            QMessageBox.warning(None, 'No results', 'Run verification first')
+            return
+        if Document is None:
+            QMessageBox.critical(None, 'Missing package', 'python-docx is required to export to Word')
+            return
+        fname, _ = QFileDialog.getSaveFileName(None, 'Save Word', 'verification_report.docx', 'Word files (*.docx)')
+        if not fname:
+            return
+        try:
+            self.export_results_to_word(self._last_results, fname, include_plots=True)
+            QMessageBox.information(None, 'Saved', f'Saved to {fname}')
+        except Exception as e:
+            QMessageBox.critical(None, 'Error', str(e))
