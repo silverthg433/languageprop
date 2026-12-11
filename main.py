@@ -30,7 +30,8 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from constants import NOISE_TYPES, Metric, TransformModel, is_similarity_metric
+from avgsum_verification import run_avgsum_verification
+from constants import Metric, TransformModel, is_similarity_metric
 from dolgopolsky import (
     RUSSIAN_ALPHABET,
     compute_ranking_sum,
@@ -234,75 +235,37 @@ class ToponymDialog(QDialog):
             return
 
         model_index = self.model_combo.currentIndex()
-        noise_types = list(NOISE_TYPES)
-        levels = [0, 10, 20, 30, 40, 50]
-        trials = 5
         verif = self.parent.verif
-
-        base_sums = [self._compute_sum_for_candidate(top, cand, model_index)[0] for cand in original_candidates]
-        base_avg_sum = float(np.mean(base_sums)) if base_sums else 0.0
-
-        summary_rows = []
-        journal_for_export = {}
-        sum_per_trial = {}
-
-        total_steps = len(noise_types) * len(levels) * trials
-        step = 0
 
         progress = None
         if hasattr(self.parent, 'create_progress_dialog'):
             progress = self.parent.create_progress_dialog("Верификация", "Выполняется...")
 
-        for noise in noise_types:
-            journal_for_export[noise] = []
-            sum_per_trial[noise] = []
-            for lvl in levels:
-                avg_sums_this_level = []
-                for t in range(trials):
-                    step += 1
-                    if progress:
-                        progress.setValue(int(100 * step / total_steps))
-                        progress.setLabelText(f"{noise} {lvl}% (trial {t + 1}/{trials})")
-                        QApplication.processEvents()
+        def distorter(words, noise, lvl, seed):
+            return verif._generate_distorted_list(words, noise, lvl, seed=seed)
 
-                    distorted = verif._generate_distorted_list(original_candidates, noise, lvl, seed=t)
-                    for pos, token in enumerate(distorted):
-                        journal_for_export[noise].append({
-                            'Level': int(lvl),
-                            'Trial': int(t + 1),
-                            'Position': int(pos + 1),
-                            'DistortedCandidate': token
-                        })
+        def on_progress(step, total_steps, message):
+            if progress:
+                progress.setValue(int(100 * step / total_steps))
+                progress.setLabelText(message)
+                QApplication.processEvents()
 
-                    sums_in_this_list = [
-                        self._compute_sum_for_candidate(top, cand, model_index)[0] for cand in distorted
-                    ]
-                    avg_sum_list = float(np.mean(sums_in_this_list)) if sums_in_this_list else 0.0
-                    avg_sums_this_level.append(avg_sum_list)
-
-                    sum_per_trial[noise].append({
-                        'Level': int(lvl),
-                        'Trial': int(t + 1),
-                        'AvgSUM_of_list': avg_sum_list
-                    })
-
-                avg_sum_noisy = float(np.mean(avg_sums_this_level)) if avg_sums_this_level else 0.0
-                delta = float(base_avg_sum - avg_sum_noisy)
-                rel_drop = float(delta / base_avg_sum) if base_avg_sum != 0 else 0.0
-
-                summary_rows.append({
-                    'Noise': noise,
-                    'Level': int(lvl),
-                    'BaseAvgSUM': base_avg_sum,
-                    'AvgSUM_noisy': avg_sum_noisy,
-                    'Delta': delta,
-                    'RelDrop': rel_drop
-                })
+        run = run_avgsum_verification(
+            top,
+            original_candidates,
+            model_index,
+            distorter,
+            progress_callback=on_progress if progress else None,
+        )
 
         if progress:
             progress.setValue(100)
             progress.close()
 
+        base_avg_sum = run.base_avg_sum
+        summary_rows = run.summary_rows
+        journal_for_export = run.journal
+        sum_per_trial = run.sum_per_trial
         df_summary = pd.DataFrame(summary_rows)
         self._last_verif_results = {
             'BaseAvgSUM': base_avg_sum,

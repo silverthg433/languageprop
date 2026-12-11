@@ -30,7 +30,7 @@ packaging = [
 ]
 
 [tool.setuptools]
-py-modules = ["main", "constants", "dolgopolsky", "linguist_searcher", "verification_extension"]
+py-modules = ["main", "avgsum_verification", "constants", "dolgopolsky", "linguist_searcher", "verification_extension"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -47,7 +47,7 @@ select = ["B", "C4", "E4", "E7", "E9", "F", "I", "SIM", "UP"]
 
 [tool.mypy]
 python_version = "3.13"
-files = ["constants.py", "dolgopolsky.py"]
+files = ["avgsum_verification.py", "constants.py", "dolgopolsky.py"]
 ignore_missing_imports = true
 warn_unused_configs = true
 check_untyped_defs = true

@@ -28,7 +28,7 @@ All data I/O is through file pickers; there is no headless entrypoint. For quick
 
 - `pytest` covers `dolgopolsky.py` and the verification RNG/noise helpers. There are no GUI tests.
 - `ruff` uses a conservative-in-progress rule set (`B`, `C4`, `E4`, `E7`, `E9`, `F`, `I`, `SIM`, `UP`) configured in `pyproject.toml`; raise it incrementally rather than reformatting the whole repo.
-- `mypy` is scoped to `constants.py` and `dolgopolsky.py` for now; expand the `files` list as modules gain annotations.
+- `mypy` is scoped to `avgsum_verification.py`, `constants.py`, and `dolgopolsky.py` for now; expand the `files` list as modules gain annotations.
 - CI is `.github/workflows/ci.yml` (lint → mypy → pytest).
 - End-to-end verification is manual in the GUI: `Калькулятор лингвиста` → `▶ Верификация`, or `Пакетный поиск`.
 - A full verification run is expensive: 8 noise types × 6 levels × 5 trials over the loaded word list.
@@ -36,6 +36,7 @@ All data I/O is through file pickers; there is no headless entrypoint. For quick
 ## Architecture
 
 - `main.py` — entrypoint. `WordProcessingApp` (list A/B loading, transforms, matrix, exports, plots) and `ToponymDialog` (ranking + verification). Matrix and export logic lives inside the widgets, not in a separate module.
+- `avgsum_verification.py` — pure AvgSUM verification run (`compute_avg_sum`, `run_avgsum_verification`). No Qt/pandas imports; the GUI passes a distorting callable and renders progress.
 - `constants.py` — `TransformModel`, `Metric`, and `NoiseType` enums, `NOISE_TYPES`, plus `is_similarity_metric`. Use these instead of raw 0–5 indices or noise-name strings in new code.
 - `dolgopolsky.py` — pure computational core: `transform` (models D0–D3), metrics 0–5, `compute_ranking_sum`. No Qt/pandas dependencies; safe to import and test standalone.
 - `verification_extension.py` — `VerificationSuite`: distortion/noise generation, robustness metrics, Excel/Word export. PyQt and `python-docx` imports are guarded, so core methods can run headless.
