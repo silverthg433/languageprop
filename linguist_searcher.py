@@ -28,13 +28,13 @@ from PyQt5.QtWidgets import (
     QVBoxLayout,
 )
 
-from dolgopolsky import (
-    common_letters_count,
-    lcs_length,
-    levenshtein_distance,
-    ratcliff_similarity,
-)
 from dolgopolsky import transform as dolgopolsky_transform
+from search_core import (
+    exclude_similar_candidates,
+    fast_filter,
+    multimetric_analysis,
+    ro_filter,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -54,26 +54,45 @@ class SearchWorker(QThread):
     def run(self):
         try:
             self.status.emit("Слой 1: Быстрая фильтрация...")
-            candidates_layer1 = self._fast_filter_layer()
+            candidates_layer1 = fast_filter(
+                self.toponym,
+                self.dictionary,
+                self.params.get('min_word_length', 3),
+            )
             self.progress.emit(20)
 
             if self.cancelled:
                 return
 
             self.status.emit("Слой 2: Фильтрация по метрике RO...")
-            candidates_layer2 = self._ro_filter_layer(candidates_layer1)
+            candidates_layer2 = ro_filter(
+                self.toponym,
+                candidates_layer1,
+                ro_threshold=self.params.get('ro_threshold', 0.7),
+                max_candidates=self.params.get('max_layer2_candidates', 10000000),
+                transform_type=self.params.get('transform_type', 0),
+            )
             self.progress.emit(60)
 
             if self.cancelled:
                 return
 
             self.status.emit("Слой 3: Мультиметрический анализ...")
-            final_results = self._multimetric_analysis_layer(candidates_layer2)
+            final_results = multimetric_analysis(
+                self.toponym,
+                candidates_layer2,
+                top_n=self.params.get('top_n', 50),
+                transform_type=self.params.get('transform_type', 0),
+                use_rating_filter=self.params.get('use_rating_filter', False),
+                rating_threshold=self.params.get('rating_threshold', 2.0),
+                progress_callback=lambda i, total: self.progress.emit(60 + int(30 * i / total)),
+                should_cancel=lambda: self.cancelled,
+            )
             self.progress.emit(90)
 
             if self.params.get('exclude_similar', True):
                 self.status.emit("Исключение похожих кандидатов...")
-                final_results = self._exclude_similar_candidates(final_results)
+                final_results = exclude_similar_candidates(final_results)
 
             if self.params.get('use_rating_filter', False):
                 rating_threshold = self.params.get('rating_threshold', 2.0)
@@ -89,143 +108,6 @@ class SearchWorker(QThread):
 
     def cancel(self):
         self.cancelled = True
-
-    def _fast_filter_layer(self):
-        toponym_set = set(self.toponym.lower())
-        candidates = []
-        min_length = self.params.get('min_word_length', 3)
-
-        for word in self.dictionary:
-            word_lower = word.lower()
-            if len(word_lower) < min_length:
-                continue
-            if set(word_lower) & toponym_set:
-                candidates.append(word)
-
-        return candidates
-
-    def _ro_filter_layer(self, candidates):
-        threshold = self.params.get('ro_threshold', 0.7)
-        max_candidates = self.params.get('max_layer2_candidates', 10000000)
-        transform_type = self.params.get('transform_type', 0)
-
-        scored_candidates = []
-        toponym_transformed = self._transform_word(self.toponym, transform_type)
-
-        for word in candidates:
-            word_transformed = self._transform_word(word, transform_type)
-            ro = self._compute_ro(toponym_transformed, word_transformed)
-
-            if ro >= threshold:
-                scored_candidates.append({
-                    'word': word,
-                    'ro': ro,
-                    'transformed': word_transformed
-                })
-
-        scored_candidates.sort(key=lambda x: x['ro'], reverse=True)
-        return scored_candidates[:max_candidates]
-
-    def _multimetric_analysis_layer(self, candidates):
-        top_n = self.params.get('top_n', 50)
-        transform_type = self.params.get('transform_type', 0)
-        use_rating_filter = self.params.get('use_rating_filter', False)
-        rating_threshold = self.params.get('rating_threshold', 2.0)
-
-        toponym_transformed = self._transform_word(self.toponym, transform_type)
-        total_cands = len(candidates)
-
-        results = []
-        for i, cand in enumerate(candidates):
-            if self.cancelled:
-                break
-
-            word_transformed = cand['transformed']
-            ro = cand['ro']
-            lcs2 = self._compute_lcs2(toponym_transformed, word_transformed)
-            lev = self._compute_lev(toponym_transformed, word_transformed)
-            rating = ro + lcs2 + lev
-
-            if use_rating_filter and rating < rating_threshold:
-                continue
-
-            length_ratio = (
-                min(len(toponym_transformed), len(word_transformed))
-                / max(len(toponym_transformed), len(word_transformed), 1)
-            )
-            common_chars = common_letters_count(toponym_transformed, word_transformed)
-
-            results.append({
-                'word': cand['word'],
-                'ro': ro,
-                'lcs2': lcs2,
-                'lev': lev,
-                'rating': rating,
-                'length_ratio': length_ratio,
-                'common_chars': common_chars,
-                'transformed': word_transformed
-            })
-
-            if total_cands > 0 and i % 100 == 0:
-                self.progress.emit(60 + int(30 * i / total_cands))
-
-        results.sort(key=lambda x: x['rating'], reverse=True)
-        return results[:top_n]
-
-    def _exclude_similar_candidates(self, candidates):
-        similarity_threshold = 0.9
-        unique_candidates = []
-        used_words = set()
-
-        for cand in candidates:
-            word_lower = cand['transformed'].lower()
-
-            is_similar = False
-            for used_word in used_words:
-                if self._words_similar(word_lower, used_word, similarity_threshold):
-                    is_similar = True
-                    break
-
-            if not is_similar:
-                unique_candidates.append(cand)
-                used_words.add(word_lower)
-
-        return unique_candidates
-
-    def _words_similar(self, word1, word2, threshold):
-        if word1 == word2:
-            return True
-
-        if word1 in word2 or word2 in word1:
-            return min(len(word1), len(word2)) / max(len(word1), len(word2), 1) > threshold
-
-        return self._compute_ro(word1, word2) > threshold
-
-    def _transform_word(self, word, transform_type):
-        if transform_type == 0:
-            return word.lower()
-        return dolgopolsky_transform(word, transform_type).lower()
-
-    def _compute_ro(self, s1, s2):
-        return ratcliff_similarity(s1, s2)
-
-    def _compute_lcs2(self, s1, s2):
-        s1 = (s1 or "").lower()
-        s2 = (s2 or "").lower()
-        lcs_len = lcs_length(s1, s2)
-        total = len(s1) + len(s2)
-        if total == 0:
-            return 0.0
-        return 2.0 * lcs_len / total
-
-    def _compute_lev(self, s1, s2):
-        s1 = (s1 or "").lower()
-        s2 = (s2 or "").lower()
-        dist = levenshtein_distance(s1, s2)
-        max_len = max(len(s1), len(s2))
-        if max_len == 0:
-            return 1.0
-        return 1.0 - dist / max_len
 
 
 class BatchSearcherDialog(QDialog):
@@ -259,7 +141,7 @@ class BatchSearcherDialog(QDialog):
         dict_layout = QHBoxLayout()
         dict_layout.addWidget(QLabel("Словарь:"))
         self.dict_label = QLabel("Не загружен")
-        self.dict_label.setStyleSheet("color: #c0392b; font-weight: bold;")
+        self.dict_label.setStyleSheet("color: #d64545; font-weight: bold;")
         dict_layout.addWidget(self.dict_label)
         dict_layout.addStretch()
 
@@ -283,7 +165,7 @@ class BatchSearcherDialog(QDialog):
         toponyms_layout = QHBoxLayout()
         toponyms_layout.addWidget(QLabel("Список топонимов:"))
         self.toponyms_label = QLabel("Не загружен")
-        self.toponyms_label.setStyleSheet("color: #c0392b; font-weight: bold;")
+        self.toponyms_label.setStyleSheet("color: #d64545; font-weight: bold;")
         toponyms_layout.addWidget(self.toponyms_label)
         toponyms_layout.addStretch()
 
@@ -516,7 +398,7 @@ class BatchSearcherDialog(QDialog):
 
             self.dictionary_loaded = True
             self.dict_label.setText(f"Загружено: {len(self.dictionary)} слов")
-            self.dict_label.setStyleSheet("color: #27ae60; font-weight: bold;")
+            self.dict_label.setStyleSheet("color: #2f9e44; font-weight: bold;")
             self.log_text.append(f"✓ Словарь загружен. Уникальных слов: {len(self.dictionary)}")
 
             translation_count = sum(1 for t in self.translations.values() if t)
@@ -609,7 +491,7 @@ class BatchSearcherDialog(QDialog):
             self.toponyms_loaded = True
 
             self.toponyms_label.setText(f"Загружено: {len(self.toponyms)} топонимов")
-            self.toponyms_label.setStyleSheet("color: #27ae60; font-weight: bold;")
+            self.toponyms_label.setStyleSheet("color: #2f9e44; font-weight: bold;")
             self.log_text.append(f"✓ Топонимы загружены. Уникальных: {len(self.toponyms)}")
             self.update_start_button_state()
             self.show_toponyms_stats()
@@ -1018,7 +900,7 @@ class BatchSearcherDialog(QDialog):
                 3: "D3: первые две согласные"
             }
             model_label = QLabel(f"Модель Долгопольского: {model_names.get(transform_type, 'неизвестно')}")
-            model_label.setStyleSheet("font-weight: bold; color: #2c3e50;")
+            model_label.setStyleSheet("font-weight: bold; color: #33415c;")
 
             top_panel = QHBoxLayout()
             top_panel.addWidget(model_label)
@@ -1044,7 +926,7 @@ class BatchSearcherDialog(QDialog):
             layout.addLayout(top_panel)
 
             filter_info_label = QLabel("")
-            filter_info_label.setStyleSheet("color: #2980b9; font-style: italic;")
+            filter_info_label.setStyleSheet("color: #3b6fd4; font-style: italic;")
             layout.addWidget(filter_info_label)
 
             results_table = QTableWidget()
@@ -1115,7 +997,7 @@ class BatchSearcherDialog(QDialog):
                     if showing_all_results:
                         filter_text += " (режим: Все топонимы)"
                     filter_info_label.setText(filter_text)
-                    filter_info_label.setStyleSheet("color: #27ae60; font-style: italic;")
+                    filter_info_label.setStyleSheet("color: #2f9e44; font-style: italic;")
                 else:
                     current_filtered_results = all_results
                     if showing_all_results:
@@ -1123,7 +1005,7 @@ class BatchSearcherDialog(QDialog):
                     else:
                         filter_text = "Все результаты"
                     filter_info_label.setText(filter_text)
-                    filter_info_label.setStyleSheet("color: #2980b9; font-style: italic;")
+                    filter_info_label.setStyleSheet("color: #3b6fd4; font-style: italic;")
 
                 update_results_table()
 

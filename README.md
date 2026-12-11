@@ -46,6 +46,7 @@ pytest
 | `avgsum_verification.py` | Чистый расчёт AvgSUM-верификации (без Qt/pandas) |
 | `matrix_analysis.py` | Матрицы сходства, сортировка, статистика и словарь (только NumPy) |
 | `io_utils.py` | Загрузка списков и экспорт в Excel/Word (без Qt) |
+| `search_core.py` | Трёхслойный поиск кандидатов (без Qt) |
 | `dolgopolsky.py` | Чистое ядро: преобразования D0–D3 и метрики |
 | `verification_extension.py` | `VerificationSuite`: шумы, метрики устойчивости, экспорт |
 | `linguist_searcher.py` | `BatchSearcherDialog` и фоновый `SearchWorker` |

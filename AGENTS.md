@@ -26,9 +26,9 @@ All data I/O is through file pickers; there is no headless entrypoint. For quick
 
 ## Testing and verification
 
-- `pytest` covers the pure modules (`dolgopolsky.py`, `matrix_analysis.py`, `io_utils.py`, `avgsum_verification.py`, `constants.py`) and the verification RNG/noise helpers. There are no GUI tests.
+- `pytest` covers the pure modules (`dolgopolsky.py`, `matrix_analysis.py`, `io_utils.py`, `search_core.py`, `avgsum_verification.py`, `constants.py`) and the verification RNG/noise helpers. There are no GUI tests.
 - `ruff` uses a conservative-in-progress rule set (`B`, `C4`, `E4`, `E7`, `E9`, `F`, `I`, `SIM`, `UP`) configured in `pyproject.toml`; raise it incrementally rather than reformatting the whole repo.
-- `mypy` is scoped to `avgsum_verification.py`, `constants.py`, `dolgopolsky.py`, `io_utils.py`, `matrix_analysis.py`, and `verification_extension.py` for now; expand the `files` list as modules gain annotations.
+- `mypy` is scoped to `avgsum_verification.py`, `constants.py`, `dolgopolsky.py`, `io_utils.py`, `matrix_analysis.py`, `search_core.py`, and `verification_extension.py` for now; expand the `files` list as modules gain annotations.
 - CI is `.github/workflows/ci.yml` (lint → mypy → pytest).
 - End-to-end verification is manual in the GUI: `Калькулятор лингвиста` → `▶ Верификация`, or `Пакетный поиск`.
 - A full verification run is expensive: 8 noise types × 6 levels × 5 trials over the loaded word list.
@@ -38,6 +38,7 @@ All data I/O is through file pickers; there is no headless entrypoint. For quick
 - `main.py` — entrypoint. `WordProcessingApp` (list A/B loading, transforms, matrix, exports, plots) and `ToponymDialog` (ranking + verification). Widgets orchestrate the work; reusable calculations live in the pure modules below.
 - `avgsum_verification.py` — pure AvgSUM verification run (`compute_avg_sum`, `run_avgsum_verification`). No Qt/pandas imports; the GUI passes a distorting callable and renders progress.
 - `io_utils.py` — Qt-free word-list loading (`read_word_list_file`) and Excel/Word export helpers. The GUI only selects paths and drives progress dialogs.
+- `search_core.py` — pure three-layer batch search (letter filter → Ratcliff threshold → multi-metric ranking). No Qt imports.
 - `matrix_analysis.py` — NumPy-only matrix construction, sorting, statistics, dictionary extraction, and D3 metrics. GUI-agnostic and unit-tested.
 - `constants.py` — `TransformModel`, `Metric`, and `NoiseType` enums, `NOISE_TYPES`, plus `is_similarity_metric`. Use these instead of raw 0–5 indices or noise-name strings in new code.
 - `dolgopolsky.py` — pure computational core: `transform` (models D0–D3), metrics 0–5, `compute_ranking_sum`. No Qt/pandas dependencies; safe to import and test standalone.
