@@ -59,40 +59,190 @@ from verification_extension import VerificationSuite
 logger = logging.getLogger(__name__)
 
 APP_STYLESHEET = """
+/* Base */
 QWidget {
-    font-family: 'Segoe UI', Arial, sans-serif;
+    font-family: 'Segoe UI Variable Text', 'Segoe UI', Arial, sans-serif;
     font-size: 13px;
 }
+QDialog, QWidget#appRoot {
+    background-color: #f4f6fa;
+}
+QLabel {
+    background: transparent;
+    color: #33415c;
+}
+QLabel#appTitle {
+    font-size: 22px;
+    font-weight: 700;
+    color: #172033;
+    padding: 2px 0 0 0;
+}
+QLabel#appSubtitle {
+    font-size: 12px;
+    color: #6b7a90;
+    padding-bottom: 6px;
+}
+
+/* Buttons */
+QPushButton {
+    background-color: #ffffff;
+    color: #22304a;
+    border: 1px solid #ccd6e4;
+    border-radius: 8px;
+    padding: 7px 14px;
+    min-height: 18px;
+}
+QPushButton:hover {
+    background-color: #edf3ff;
+    border-color: #7fa8e8;
+}
+QPushButton:pressed {
+    background-color: #dde9fb;
+    border-color: #5b8def;
+}
+QPushButton:focus {
+    border-color: #5b8def;
+}
+QPushButton:disabled {
+    color: #9aa7b8;
+    background-color: #f0f3f7;
+    border-color: #e1e7ef;
+}
+
+/* Text inputs */
+QLineEdit, QTextEdit, QComboBox, QSpinBox, QDoubleSpinBox {
+    background-color: #ffffff;
+    color: #1f2933;
+    border: 1px solid #ccd6e4;
+    border-radius: 8px;
+    padding: 6px 9px;
+    selection-background-color: #c9dcff;
+    selection-color: #102a4c;
+}
+QLineEdit:focus, QTextEdit:focus, QComboBox:focus,
+QSpinBox:focus, QDoubleSpinBox:focus {
+    border-color: #5b8def;
+}
+QTextEdit[readOnly="true"] {
+    background-color: #fbfcfe;
+}
+QLineEdit:disabled, QTextEdit:disabled, QComboBox:disabled {
+    color: #9aa7b8;
+    background-color: #f3f5f9;
+}
+QComboBox::drop-down {
+    width: 22px;
+    border: none;
+}
+QComboBox QAbstractItemView {
+    background-color: #ffffff;
+    border: 1px solid #ccd6e4;
+    selection-background-color: #e6efff;
+    selection-color: #172033;
+    outline: none;
+}
+
+/* Result panes */
+QTextEdit#resultArea, QTextEdit#verifArea,
+QTextEdit#matrixArea, QTextEdit#dictionaryArea {
+    font-family: 'Cascadia Mono', 'Consolas', monospace;
+    font-size: 12px;
+}
+
+/* Containers */
 QGroupBox {
-    font-weight: bold;
-    border: 1px solid #d0d7de;
-    border-radius: 6px;
-    margin-top: 8px;
-    padding-top: 10px;
+    background-color: #ffffff;
+    border: 1px solid #e1e7ef;
+    border-radius: 12px;
+    margin-top: 12px;
+    padding: 12px;
+    font-weight: 600;
+    color: #33415c;
 }
 QGroupBox::title {
     subcontrol-origin: margin;
-    left: 10px;
-    padding: 0 4px;
+    left: 14px;
+    padding: 0 6px;
+    background-color: transparent;
 }
-QPushButton {
-    background-color: #f6f8fa;
-    border: 1px solid #c8d1dc;
-    border-radius: 5px;
-    padding: 6px 12px;
-}
-QPushButton:hover {
-    background-color: #eef2f6;
-}
-QPushButton:disabled {
-    color: #9aa5b1;
-    background-color: #f3f4f6;
-}
-QTextEdit, QLineEdit, QComboBox {
-    border: 1px solid #c8d1dc;
-    border-radius: 4px;
-    padding: 4px 6px;
+
+/* Lists and tables */
+QTableWidget, QTableView {
     background-color: #ffffff;
+    alternate-background-color: #f7f9fc;
+    border: 1px solid #e1e7ef;
+    border-radius: 10px;
+    gridline-color: #eef1f5;
+    selection-background-color: #dce9ff;
+    selection-color: #102a4c;
+}
+QHeaderView::section {
+    background-color: #f2f6fb;
+    color: #33415c;
+    border: none;
+    border-bottom: 1px solid #e1e7ef;
+    padding: 6px 8px;
+    font-weight: 600;
+}
+
+/* Progress and splitters */
+QProgressBar {
+    background-color: #e8eef6;
+    border: none;
+    border-radius: 7px;
+    height: 14px;
+    text-align: center;
+    color: #33415c;
+}
+QProgressBar::chunk {
+    background-color: #5b8def;
+    border-radius: 7px;
+}
+QSplitter::handle {
+    background-color: #e1e7ef;
+}
+
+/* Scrollbars */
+QScrollBar:vertical {
+    background: transparent;
+    width: 12px;
+    margin: 2px;
+}
+QScrollBar::handle:vertical {
+    background: #c5d0df;
+    min-height: 32px;
+    border-radius: 5px;
+}
+QScrollBar::handle:vertical:hover {
+    background: #a9b8cc;
+}
+QScrollBar:horizontal {
+    background: transparent;
+    height: 12px;
+    margin: 2px;
+}
+QScrollBar::handle:horizontal {
+    background: #c5d0df;
+    min-width: 32px;
+    border-radius: 5px;
+}
+QScrollBar::handle:horizontal:hover {
+    background: #a9b8cc;
+}
+QScrollBar::add-line, QScrollBar::sub-line {
+    width: 0;
+    height: 0;
+}
+QScrollBar::add-page, QScrollBar::sub-page {
+    background: transparent;
+}
+
+QToolTip {
+    background-color: #1f2933;
+    color: #ffffff;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 8px;
 }
 """
 
@@ -106,8 +256,11 @@ class ToponymDialog(QDialog):
         self.setMinimumSize(760, 560)
 
         layout = QVBoxLayout()
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(10)
 
         grid = QGridLayout()
+        grid.setSpacing(8)
         grid.addWidget(QLabel("Топоним (ввод вручную):"), 0, 0)
         self.toponym_input = QLineEdit()
         grid.addWidget(self.toponym_input, 0, 1)
@@ -148,11 +301,13 @@ class ToponymDialog(QDialog):
 
         layout.addWidget(QLabel("Результат (ранжирование):"))
         self.result_area = QTextEdit()
+        self.result_area.setObjectName("resultArea")
         self.result_area.setReadOnly(True)
         layout.addWidget(self.result_area)
 
         layout.addWidget(QLabel("Результаты верификации:"))
         self.verif_area = QTextEdit()
+        self.verif_area.setObjectName("verifArea")
         self.verif_area.setReadOnly(True)
         self.verif_area.setMinimumHeight(220)
         layout.addWidget(self.verif_area)
@@ -460,12 +615,23 @@ class WordProcessingApp(QWidget):
 
     def initUI(self):
         self.verif = VerificationSuite(self)
+        self.setObjectName("appRoot")
         self.setWindowTitle("Помощник лингвиста")
         self.resize(1500, 820)
         self.setMinimumSize(1100, 680)
         main_layout = QVBoxLayout()
+        main_layout.setContentsMargins(18, 16, 18, 16)
+        main_layout.setSpacing(10)
+
+        title_label = QLabel("Помощник лингвиста")
+        title_label.setObjectName("appTitle")
+        subtitle_label = QLabel("Сравнительно-исторический анализ русских списков слов")
+        subtitle_label.setObjectName("appSubtitle")
+        main_layout.addWidget(title_label)
+        main_layout.addWidget(subtitle_label)
 
         data_buttons_layout = QHBoxLayout()
+        data_buttons_layout.setSpacing(8)
         self.load_button1 = QPushButton("Загрузить список A")
         self.load_button1.clicked.connect(self.load_list1)
         data_buttons_layout.addWidget(self.load_button1)
@@ -597,10 +763,12 @@ class WordProcessingApp(QWidget):
         splitter.addWidget(self.create_labeled_area("Список B", self.words_area2))
 
         self.matrix_area = QTextEdit()
+        self.matrix_area.setObjectName("matrixArea")
         self.matrix_area.setReadOnly(True)
         splitter.addWidget(self.create_labeled_area("Результаты сравнения", self.matrix_area))
 
         self.dictionary_area = QTextEdit()
+        self.dictionary_area.setObjectName("dictionaryArea")
         self.dictionary_area.setReadOnly(True)
         splitter.addWidget(self.create_labeled_area("Словарь соответствий", self.dictionary_area))
 
@@ -609,8 +777,9 @@ class WordProcessingApp(QWidget):
 
     def create_labeled_area(self, label_text, text_edit):
         area_layout = QVBoxLayout()
+        area_layout.setSpacing(4)
         label = QLabel(label_text)
-        label.setStyleSheet("font-weight: bold;")
+        label.setStyleSheet("font-weight: 600; color: #44546a;")
         area_layout.addWidget(label)
         area_layout.addWidget(text_edit)
         container = QWidget()
@@ -1098,6 +1267,7 @@ class WordProcessingApp(QWidget):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    app.setStyle("Fusion")
     app.setStyleSheet(APP_STYLESHEET)
     ex = WordProcessingApp()
     ex.show()
