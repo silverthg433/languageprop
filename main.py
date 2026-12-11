@@ -39,6 +39,13 @@ from dolgopolsky import (
 )
 from dolgopolsky import transform as dolgopolsky_transform
 from linguist_searcher import BatchSearcherDialog
+from matrix_analysis import (
+    build_dictionary,
+    build_similarity_matrices,
+    compute_d3_metrics,
+    compute_matrix_statistics,
+    sort_matrices,
+)
 from verification_extension import VerificationSuite
 
 logger = logging.getLogger(__name__)
@@ -693,14 +700,12 @@ class WordProcessingApp(QWidget):
             transformed_set2 = [self.dolgopolsky_transform(word, transform_type=TransformModel.FIRST_TWO_CONSONANTS) for word in self.words_set2]
             progress.setValue(40)
             progress.setLabelText("Сравнение слов по модели D3...")
-            matches = sum(1 for c1 in transformed_set1 for c2 in transformed_set2 if c1 == c2)
-            total_pairs = len(self.words_set1) * len(self.words_set2)
-            s_metric = matches / total_pairs if total_pairs > 0 else 0.0
-            self.d3_metrics = {'S': s_metric, 'M': matches, 'N': total_pairs}
+            d3 = compute_d3_metrics(transformed_set1, transformed_set2)
+            self.d3_metrics = {'S': d3.s_metric, 'M': d3.matches, 'N': d3.total_pairs}
             self.matrix_area.setText(
-                f"Метрика S для D₃: {s_metric:.4f}\n"
-                f"Совпадающие пары (M): {matches}\n"
-                f"Общее количество пар (N): {total_pairs}"
+                f"Метрика S для D₃: {d3.s_metric:.4f}\n"
+                f"Совпадающие пары (M): {d3.matches}\n"
+                f"Общее количество пар (N): {d3.total_pairs}"
             )
             self.dictionary_area.clear()
             progress.setValue(100)
@@ -714,35 +719,31 @@ class WordProcessingApp(QWidget):
         progress.setValue(30)
         progress.setLabelText("Вычисление матрицы сходства/расстояний...")
 
-        self.last_matrix = self.create_similarity_matrix(transformed_set1, transformed_set2)
+        self.last_matrix, self.extra_matrix = build_similarity_matrices(
+            transformed_set1, transformed_set2, self.metric_type, self.russian_alphabet
+        )
         progress.setValue(50)
         progress.setLabelText("Сортировка матрицы и построение словаря...")
 
-        if not is_similarity_metric(self.metric_type):
-            self.row_indices = np.argsort(np.min(self.last_matrix, axis=1))
-            self.sorted_matrix = self.last_matrix[self.row_indices]
-            self.sorted_indices = np.argsort(self.sorted_matrix, axis=1)
-        else:
-            self.row_indices = np.argsort(-np.max(self.last_matrix, axis=1))
-            self.sorted_matrix = self.last_matrix[self.row_indices]
-            self.sorted_indices = np.argsort(-self.sorted_matrix, axis=1)
-
-        self.sorted_matrix = np.take_along_axis(self.sorted_matrix, self.sorted_indices, axis=1)
-        self.sorted_extra_matrix = np.take_along_axis(
-            self.extra_matrix[self.row_indices], self.sorted_indices, axis=1
+        sorted_matrices = sort_matrices(
+            self.last_matrix, self.extra_matrix, is_similarity_metric(self.metric_type)
         )
+        self.row_indices = sorted_matrices.row_indices
+        self.sorted_indices = sorted_matrices.sorted_indices
+        self.sorted_matrix = sorted_matrices.sorted_matrix
+        self.sorted_extra_matrix = sorted_matrices.sorted_extra_matrix
 
-        avg_value = np.mean(self.last_matrix)
-        row_vals = np.max(self.last_matrix, axis=1) if is_similarity_metric(self.metric_type) else np.min(self.last_matrix, axis=1)
-        col_vals = np.max(self.last_matrix, axis=0) if is_similarity_metric(self.metric_type) else np.min(self.last_matrix, axis=0)
-        avg_row_stat = np.mean(row_vals)
-        avg_col_stat = np.mean(col_vals)
-        var_matrix = np.var(self.last_matrix)
-        var_row = np.var(row_vals)
-        var_col = np.var(col_vals)
-        avg_col_sorted = np.mean(self.sorted_matrix, axis=0)
+        stats = compute_matrix_statistics(
+            self.last_matrix, self.sorted_matrix, is_similarity_metric(self.metric_type)
+        )
+        avg_value = stats.avg_value
+        avg_row_stat = stats.avg_row_stat
+        avg_col_stat = stats.avg_col_stat
+        var_matrix = stats.var_matrix
+        var_row = stats.var_row
+        var_col = stats.var_col
         avg_col_sorted_text = "\n".join(
-            f"Столбец {i + 1}: {value:.2f}" for i, value in enumerate(avg_col_sorted)
+            f"Столбец {i + 1}: {value:.2f}" for i, value in enumerate(stats.avg_col_sorted)
         )
 
         metric_name = self.metric_combo.currentText()
@@ -758,16 +759,14 @@ class WordProcessingApp(QWidget):
         )
         self.matrix_area.setText(results_text)
 
-        self.dictionary = []
-        top_n = 10
-        for i in range(self.sorted_matrix.shape[0]):
-            n = min(top_n, self.sorted_matrix.shape[1])
-            for j in range(n):
-                self.dictionary.append({
-                    "Слово A": self.words_set1[self.row_indices[i]],
-                    "Слово B": self.words_set2[self.sorted_indices[i, j]],
-                    "Значение": self.sorted_matrix[i, j]
-                })
+        self.dictionary = build_dictionary(
+            self.words_set1,
+            self.words_set2,
+            self.sorted_matrix,
+            self.row_indices,
+            self.sorted_indices,
+            top_n=10,
+        )
 
         self.dictionary_area.setText("\n".join(
             f"{entry['Слово A']} - {entry['Слово B']}: {entry['Значение']:.6f}" for entry in self.dictionary
@@ -787,13 +786,9 @@ class WordProcessingApp(QWidget):
         self.export_complex_dict_button.setEnabled(not is_d3)
 
     def create_similarity_matrix(self, list1, list2):
-        coeff_matrix = np.zeros((len(list1), len(list2)), dtype=float)
-        extra_matrix = np.zeros((len(list1), len(list2)), dtype=float)
-        for i, word1 in enumerate(list1):
-            for j, word2 in enumerate(list2):
-                coef, extra_val = self.compute_similarity_metrics(word1, word2)
-                coeff_matrix[i, j] = coef
-                extra_matrix[i, j] = extra_val
+        coeff_matrix, extra_matrix = build_similarity_matrices(
+            list1, list2, self.metric_type, self.russian_alphabet
+        )
         self.extra_matrix = extra_matrix
         return coeff_matrix
 

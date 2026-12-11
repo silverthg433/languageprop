@@ -2,6 +2,8 @@ import contextlib
 import logging
 import os
 import random
+from collections.abc import Callable, Sequence
+from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -11,11 +13,14 @@ from constants import NOISE_TYPES, NoiseType, is_similarity_metric
 
 logger = logging.getLogger(__name__)
 
+VerificationTable = dict[float, dict[str, Any]]
+VerificationResults = dict[str, VerificationTable]
+
 try:
     from docx import Document
     from docx.shared import Inches
 except Exception:
-    Document = None
+    Document = None  # type: ignore[assignment]
 
 try:
     from PyQt5.QtCore import Qt
@@ -32,14 +37,15 @@ try:
         QWidget,
     )
 except Exception:
-    QWidget = object
-    QApplication = None
-    QProgressDialog = None
+    QWidget = object  # type: ignore[misc,assignment]
+    QApplication = None  # type: ignore[misc,assignment]
+    QProgressDialog = None  # type: ignore[misc,assignment]
 
 
 class VerificationSuite:
-    def __init__(self, app_reference):
+    def __init__(self, app_reference: Any) -> None:
         self.app = app_reference
+        self._last_results: VerificationResults | None = None
         self.russian_alphabet = list("абвгдеёжзийклмнопрстуфхцчшщъыьэюя")
         self.russian_alphabet += [c.upper() for c in self.russian_alphabet]
         self.phonetic_map = self._build_phonetic_map()
@@ -60,14 +66,14 @@ class VerificationSuite:
             pm[k.upper()] = [x.upper() for x in pm[k]]
         return pm
 
-    def _distort_word(self, word: str, noise_type: str, level_percent: int, rng=None) -> str:
+    def _distort_word(self, word: str, noise_type: str, level_percent: int, rng: Any = None) -> str:
         if not word:
             return word
         lvl = max(0, min(100, int(level_percent)))
         letters = list(word)
         rng = rng or random
 
-        def rand_char():
+        def rand_char() -> str:
             return rng.choice(self.russian_alphabet)
 
         if noise_type == NoiseType.SUBSTITUTE:
@@ -145,11 +151,11 @@ class VerificationSuite:
 
     def _generate_distorted_list(self, base_list: list[str], noise_type: str, level_percent: int,
                                  seed: int | None = None) -> list[str]:
-        rng = random.Random(seed) if seed is not None else random
+        rng: Any = random.Random(seed) if seed is not None else random
         distorted = [self._distort_word(w, noise_type, level_percent, rng) for w in base_list]
         return distorted
 
-    def _compute_ranks_for_pairing(self, listA: list[str], listB: list[str]):
+    def _compute_ranks_for_pairing(self, listA: list[str], listB: list[str]) -> tuple[np.ndarray, np.ndarray]:
         transA = [self.app.dolgopolsky_transform(w, self.app.transform_type) for w in listA]
         transB = [self.app.dolgopolsky_transform(w, self.app.transform_type) for w in listB]
         mat = self.app.create_similarity_matrix(transA, transB)
@@ -167,31 +173,34 @@ class VerificationSuite:
 
     def run_verification_suite(self,
                                base_list: list[str] | None = None,
-                               noise_types: list[str] | None = None,
-                               levels: list[int] | None = None,
+                               noise_types: Sequence[str] | None = None,
+                               levels: Sequence[int] | None = None,
                                trials: int = 5,
                                seed: int | None = None,
-                               progress_callback=None):
+                               progress_callback: Callable[[int, str], None] | None = None) -> VerificationResults:
         if base_list is None:
             try:
                 base_list = self.app.words_set1
             except Exception:
                 raise ValueError('No base_list provided and app has no words_set1') from None
+        assert base_list is not None
 
         if noise_types is None:
             noise_types = list(NOISE_TYPES)
         if levels is None:
             levels = [0, 10, 20, 30, 40, 50]
 
-        results = {}
+        results: VerificationResults = {}
         total_points = len(noise_types) * len(levels) * trials
         cnt = 0
 
         for noise in noise_types:
             results[noise] = {}
             for lvl in levels:
-                aggr = {'top1': [], 'top5': [], 'top10': [], 'mrr': [], 'avgrank': [], 'avgscore': []}
-                sample_B_for_level = None
+                aggr: dict[str, list[float]] = {
+                    'top1': [], 'top5': [], 'top10': [], 'mrr': [], 'avgrank': [], 'avgscore': []
+                }
+                sample_B_for_level: list[str] | None = None
                 for t in range(trials):
                     cnt += 1
                     if progress_callback:
@@ -234,7 +243,7 @@ class VerificationSuite:
                 }
         return results
 
-    def export_results_to_excel(self, results: dict, filename: str):
+    def export_results_to_excel(self, results: VerificationResults, filename: str) -> str:
         os.makedirs(os.path.dirname(filename) or '.', exist_ok=True)
 
         with pd.ExcelWriter(filename, engine='openpyxl') as writer:
@@ -266,7 +275,7 @@ class VerificationSuite:
 
         return filename
 
-    def _save_plots(self, results: dict, out_dir: str = '.') -> list[str]:
+    def _save_plots(self, results: VerificationResults, out_dir: str = '.') -> list[str]:
         os.makedirs(out_dir, exist_ok=True)
         pngs = []
         for noise, table in results.items():
@@ -293,7 +302,9 @@ class VerificationSuite:
             pngs.append(fname)
         return pngs
 
-    def export_results_to_word(self, results: dict, filename: str, include_plots: bool = True):
+    def export_results_to_word(
+        self, results: VerificationResults, filename: str, include_plots: bool = True
+    ) -> str:
         if Document is None:
             raise RuntimeError('python-docx not installed (pip install python-docx)')
         doc = Document()
@@ -350,7 +361,7 @@ class VerificationSuite:
         doc.save(filename)
         return filename
 
-    def create_ui_widget(self):
+    def create_ui_widget(self) -> Any:
         if QWidget is object:
             return None
 
@@ -398,10 +409,10 @@ class VerificationSuite:
         self._last_results = None
         return w
 
-    def _on_run_clicked(self):
+    def _on_run_clicked(self) -> None:
         try:
-            levels_text = getattr(self, 'levels_edit', None).text().strip() if getattr(self, 'levels_edit',
-                                                                                       None) is not None else ''
+            levels_edit = getattr(self, 'levels_edit', None)
+            levels_text = levels_edit.text().strip() if levels_edit is not None else ''
             if levels_text:
                 try:
                     levels = [int(x.strip()) for x in levels_text.split(',') if x.strip() != '']
@@ -411,22 +422,23 @@ class VerificationSuite:
             else:
                 levels = [0, 10, 20, 30, 40, 50]
 
+            trials_edit = getattr(self, 'trials_edit', None)
+            trials_text = trials_edit.text().strip() if trials_edit is not None else ''
             try:
-                trials = int(getattr(self, 'trials_edit', None).text().strip()) if getattr(self, 'trials_edit',
-                                                                                           None) and self.trials_edit.text().strip() else 5
+                trials = int(trials_text) if trials_text else 5
             except Exception:
                 trials = 5
 
             progress = None
             if QProgressDialog is not None:
                 progress = QProgressDialog('Выполняется верификация...', 'Отмена', 0, 100)
-                progress.setWindowModality(Qt.ApplicationModal)
+                progress.setWindowModality(Qt.ApplicationModal)  # type: ignore[attr-defined]
                 progress.setMinimumDuration(200)
                 progress.setValue(0)
 
-            cancelled = {'flag': False}
+            cancelled: dict[str, bool] = {'flag': False}
 
-            def progress_cb(pct, msg):
+            def progress_cb(pct: float, msg: str) -> None:
                 if progress is not None:
                     if progress.wasCanceled():
                         cancelled['flag'] = True
@@ -453,7 +465,7 @@ class VerificationSuite:
             with contextlib.suppress(Exception):
                 QMessageBox.critical(None, 'Ошибка при верификации', str(e) + '\n\nПодробности в логе.')
 
-    def _on_export_xlsx(self):
+    def _on_export_xlsx(self) -> None:
         if self._last_results is None:
             QMessageBox.warning(None, 'No results', 'Run verification first')
             return
@@ -466,7 +478,7 @@ class VerificationSuite:
         except Exception as e:
             QMessageBox.critical(None, 'Error', str(e))
 
-    def _on_export_docx(self):
+    def _on_export_docx(self) -> None:
         if self._last_results is None:
             QMessageBox.warning(None, 'No results', 'Run verification first')
             return

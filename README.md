@@ -44,6 +44,7 @@ pytest
 | `main.py` | Точка входа, `WordProcessingApp` и `ToponymDialog` |
 | `constants.py` | Модели преобразования, метрики и их направление |
 | `avgsum_verification.py` | Чистый расчёт AvgSUM-верификации (без Qt/pandas) |
+| `matrix_analysis.py` | Матрицы сходства, сортировка, статистика и словарь (только NumPy) |
 | `dolgopolsky.py` | Чистое ядро: преобразования D0–D3 и метрики |
 | `verification_extension.py` | `VerificationSuite`: шумы, метрики устойчивости, экспорт |
 | `linguist_searcher.py` | `BatchSearcherDialog` и фоновый `SearchWorker` |
