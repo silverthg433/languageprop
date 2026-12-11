@@ -1,31 +1,105 @@
+import contextlib
+import datetime
+import logging
 import os
 import sys
-import tempfile
 
-import pandas as pd
-import numpy as np
-import datetime
-from PyQt5.QtWidgets import (
-    QApplication, QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
-    QFileDialog, QTextEdit, QSplitter, QLabel, QComboBox, QProgressDialog, QSpinBox, QLineEdit, QCheckBox, QDialog,
-    QGridLayout
-)
-from PyQt5.QtCore import Qt
 import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
 from docx import Document
-from verification_extension import VerificationSuite
 from openpyxl import load_workbook
 from openpyxl.drawing.image import Image as XLImage
+from PyQt5.QtCore import Qt
+from PyQt5.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QFileDialog,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QProgressDialog,
+    QPushButton,
+    QSplitter,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
 
-from linguist_searcher import BatchSearcherDialog
+from constants import NOISE_TYPES, Metric, TransformModel, is_similarity_metric
+from dolgopolsky import (
+    RUSSIAN_ALPHABET,
+    compute_ranking_sum,
+    compute_similarity_metrics,
+)
 from dolgopolsky import transform as dolgopolsky_transform
+from linguist_searcher import BatchSearcherDialog
+from verification_extension import VerificationSuite
+
+logger = logging.getLogger(__name__)
+
+APP_STYLESHEET = """
+QWidget {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    font-size: 13px;
+}
+QGroupBox {
+    font-weight: bold;
+    border: 1px solid #d0d7de;
+    border-radius: 6px;
+    margin-top: 8px;
+    padding-top: 10px;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 10px;
+    padding: 0 4px;
+}
+QPushButton {
+    background-color: #f6f8fa;
+    border: 1px solid #c8d1dc;
+    border-radius: 5px;
+    padding: 6px 12px;
+}
+QPushButton:hover {
+    background-color: #eef2f6;
+}
+QPushButton:disabled {
+    color: #9aa5b1;
+    background-color: #f3f4f6;
+}
+QTextEdit, QLineEdit, QComboBox {
+    border: 1px solid #c8d1dc;
+    border-radius: 4px;
+    padding: 4px 6px;
+    background-color: #ffffff;
+}
+"""
+
+
+def _read_word_list_file(file_path: str):
+    if file_path.endswith('.xlsx'):
+        df = pd.read_excel(file_path, header=None)
+        return df[0].dropna().tolist()
+    try:
+        df = pd.read_csv(file_path, header=None, encoding='utf-8')
+    except UnicodeDecodeError:
+        df = pd.read_csv(file_path, header=None, encoding='cp1251')
+    return df[0].dropna().tolist()
+
 
 class ToponymDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.parent = parent
         self.setWindowTitle("Калькулятор лингвиста")
-        self.setMinimumSize(900, 680)
+        self.resize(920, 700)
+        self.setMinimumSize(760, 560)
+
         layout = QVBoxLayout()
 
         grid = QGridLayout()
@@ -38,9 +112,14 @@ class ToponymDialog(QDialog):
         self.candidates_input.setPlaceholderText("Введите список кандидатов, по одному на строку")
         grid.addWidget(self.candidates_input, 1, 1)
 
-        grid.addWidget(QLabel("Модель (D0 / D1):"), 2, 0)
+        grid.addWidget(QLabel("Модель преобразования:"), 2, 0)
         self.model_combo = QComboBox()
-        self.model_combo.addItems(["D0: Без преобразований", "D1: Гласные->H (долгополский)"])
+        self.model_combo.addItems([
+            "D0: Без преобразований",
+            "D1: Гласные -> H (Долгопольский)",
+            "D2: Только согласные",
+            "D3: Первые две согласные"
+        ])
         grid.addWidget(self.model_combo, 2, 1)
 
         layout.addLayout(grid)
@@ -56,7 +135,7 @@ class ToponymDialog(QDialog):
         btn_layout.addWidget(self.export_button)
 
         self.verify_button = QPushButton("▶ Верификация")
-        self.verify_button.setToolTip("Генерация 5 искажённых наборов, усреднение AvgSUM по всем кандидатам")
+        self.verify_button.setToolTip("Генерация искажённых наборов и усреднение AvgSUM по кандидатам")
         self.verify_button.clicked.connect(self.run_verification_from_dialog)
         btn_layout.addWidget(self.verify_button)
 
@@ -78,65 +157,8 @@ class ToponymDialog(QDialog):
         self.last_results = None
         self._last_verif_results = None
 
-    def _common_letters_count(self, s1, s2):
-        from collections import Counter
-        ca = Counter(s1.lower())
-        cb = Counter(s2.lower())
-        inter = ca & cb
-        return sum(inter.values())
-
-    def _lcs_length(self, a, b):
-        a = a.lower(); b = b.lower()
-        m, n = len(a), len(b)
-        if m == 0 or n == 0:
-            return 0
-        dp = [[0] * (n+1) for _ in range(m+1)]
-        for i in range(1, m+1):
-            for j in range(1, n+1):
-                if a[i-1] == b[j-1]:
-                    dp[i][j] = dp[i-1][j-1] + 1
-                else:
-                    dp[i][j] = dp[i-1][j] if dp[i-1][j] >= dp[i][j-1] else dp[i][j-1]
-        return dp[m][n]
-
-    def _levenshtein_distance(self, s1, s2):
-        s1 = s1.lower(); s2 = s2.lower()
-        m, n = len(s1), len(s2)
-        if m == 0:
-            return n
-        if n == 0:
-            return m
-        prev = list(range(n+1))
-        for i in range(1, m+1):
-            cur = [i] + [0]*n
-            ai = s1[i-1]
-            for j in range(1, n+1):
-                cost = 0 if ai == s2[j-1] else 1
-                cur[j] = min(prev[j] + 1, cur[j-1] + 1, prev[j-1] + cost)
-            prev = cur
-        return prev[n]
-
-    def _transform_if_needed(self, word, model_index):
-        if self.parent and hasattr(self.parent, 'dolgopolsky_transform'):
-            try:
-                return self.parent.dolgopolsky_transform(word, transform_type=model_index)
-            except Exception:
-                return word
-        return word
-
     def _compute_sum_for_candidate(self, top, cand, model_index):
-        t_top = self._transform_if_needed(top, model_index)
-        t_cand = self._transform_if_needed(cand, model_index)
-        m1 = len(t_top); m2 = len(t_cand)
-        denom = (m1 + m2) if (m1 + m2) > 0 else 1
-        K_ro = self._common_letters_count(t_top, t_cand)
-        RO = 2.0 * K_ro / denom
-        K_lcs = self._lcs_length(t_top, t_cand)
-        LCS2 = 2.0 * K_lcs / denom
-        K_lev = self._levenshtein_distance(t_top, t_cand)
-        LEV = 1.0 - 2.0 * K_lev / denom
-        SUM = RO + LCS2 + LEV
-        return SUM, RO, LCS2, LEV
+        return compute_ranking_sum(top, cand, model_index)
 
     def compute_ranking(self):
         top = self.toponym_input.text().strip()
@@ -155,26 +177,32 @@ class ToponymDialog(QDialog):
         model_index = self.model_combo.currentIndex()
         rows = []
         for cand in candidates:
-            SUM, RO, LCS2, LEV = self._compute_sum_for_candidate(top, cand, model_index)
-            rows.append({'candidate': cand, 'SUM': SUM, 'RO': RO, 'LCS2': LCS2, 'LEV': LEV})
+            total_sum, ro, lcs2, lev = self._compute_sum_for_candidate(top, cand, model_index)
+            rows.append({'candidate': cand, 'SUM': total_sum, 'RO': ro, 'LCS2': lcs2, 'LEV': lev})
+
         results_sorted = sorted(rows, key=lambda x: (x['SUM'], x['RO']), reverse=True)
         self.last_results = results_sorted
         self.export_button.setEnabled(len(results_sorted) > 0)
 
-        out_lines = []
-        out_lines.append(f"Топоним: {top}")
-        out_lines.append(f"Модель: {'D0' if model_index==0 else 'D1'}")
-        out_lines.append("")
-        out_lines.append(f"{'#':>2} {'Кандидат':<30}  {'RO':>6} {'LCS2':>6} {'LEV':>6} {'SUM':>7}")
-        out_lines.append('-'*80)
+        out_lines = [
+            f"Топоним: {top}",
+            f"Модель: D{model_index}",
+            "",
+            f"{'#':>2} {'Кандидат':<30}  {'RO':>6} {'LCS2':>6} {'LEV':>6} {'SUM':>7}",
+            '-' * 80
+        ]
         for i, r in enumerate(results_sorted, start=1):
-            out_lines.append(f"{i:2d}. {r['candidate']:<28} {r['RO']:6.3f} {r['LCS2']:6.3f} {r['LEV']:6.3f} {r['SUM']:7.3f}")
+            out_lines.append(
+                f"{i:2d}. {r['candidate']:<28} {r['RO']:6.3f} {r['LCS2']:6.3f} {r['LEV']:6.3f} {r['SUM']:7.3f}"
+            )
         self.result_area.setText("\n".join(out_lines))
 
     def export_results(self):
         if not self.last_results:
             return
-        file_path, _ = QFileDialog.getSaveFileName(self, "Экспорт ранжирования в Excel", "", "Excel Files (*.xlsx)")
+        file_path, _ = QFileDialog.getSaveFileName(
+            self, "Экспорт ранжирования в Excel", "", "Excel Files (*.xlsx)"
+        )
         if not file_path:
             return
         if not file_path.lower().endswith('.xlsx'):
@@ -201,22 +229,18 @@ class ToponymDialog(QDialog):
             self.verif_area.setText("Ошибка: список кандидатов пуст.")
             return
 
-        model_index = self.model_combo.currentIndex()
+        if not (self.parent and hasattr(self.parent, 'verif') and hasattr(self.parent.verif, '_generate_distorted_list')):
+            self.verif_area.setText("Ошибка: в проекте отсутствует VerificationSuite.")
+            return
 
-        noise_types = ['substitute', 'delete', 'insert', 'transpose', 'vowel_drop', 'mixed', 'phonetic_subs', 'ocr_like']
+        model_index = self.model_combo.currentIndex()
+        noise_types = list(NOISE_TYPES)
         levels = [0, 10, 20, 30, 40, 50]
         trials = 5
-
-        if not (self.parent and hasattr(self.parent, 'verif') and hasattr(self.parent.verif, '_generate_distorted_list')):
-            self.verif_area.setText("Ошибка: в проекте отсутствует VerificationSuite (verif._generate_distorted_list).")
-            return
         verif = self.parent.verif
 
-        base_sums = []
-        for cand in original_candidates:
-            SUM, RO, LCS2, LEV = self._compute_sum_for_candidate(top, cand, model_index)
-            base_sums.append(SUM)
-        BaseAvgSUM = float(np.mean(base_sums)) if base_sums else 0.0
+        base_sums = [self._compute_sum_for_candidate(top, cand, model_index)[0] for cand in original_candidates]
+        base_avg_sum = float(np.mean(base_sums)) if base_sums else 0.0
 
         summary_rows = []
         journal_for_export = {}
@@ -238,46 +262,41 @@ class ToponymDialog(QDialog):
                     step += 1
                     if progress:
                         progress.setValue(int(100 * step / total_steps))
-                        progress.setLabelText(f"{noise} {lvl}% (trial {t+1}/{trials})")
+                        progress.setLabelText(f"{noise} {lvl}% (trial {t + 1}/{trials})")
                         QApplication.processEvents()
 
-                    try:
-                        distorted = verif._generate_distorted_list(original_candidates, noise, lvl, seed=t)
-                    except TypeError:
-                        distorted = verif._generate_distorted_list(original_candidates, noise, lvl)
-
+                    distorted = verif._generate_distorted_list(original_candidates, noise, lvl, seed=t)
                     for pos, token in enumerate(distorted):
                         journal_for_export[noise].append({
                             'Level': int(lvl),
-                            'Trial': int(t+1),
-                            'Position': int(pos+1),
+                            'Trial': int(t + 1),
+                            'Position': int(pos + 1),
                             'DistortedCandidate': token
                         })
 
-                    sums_in_this_list = []
-                    for cand in distorted:
-                        SUM, RO, LCS2, LEV = self._compute_sum_for_candidate(top, cand, model_index)
-                        sums_in_this_list.append(SUM)
+                    sums_in_this_list = [
+                        self._compute_sum_for_candidate(top, cand, model_index)[0] for cand in distorted
+                    ]
                     avg_sum_list = float(np.mean(sums_in_this_list)) if sums_in_this_list else 0.0
                     avg_sums_this_level.append(avg_sum_list)
 
                     sum_per_trial[noise].append({
                         'Level': int(lvl),
-                        'Trial': int(t+1),
+                        'Trial': int(t + 1),
                         'AvgSUM_of_list': avg_sum_list
                     })
 
-                AvgSUM_noisy = float(np.mean(avg_sums_this_level)) if avg_sums_this_level else 0.0
-                Delta = float(BaseAvgSUM - AvgSUM_noisy)
-                RelDrop = float(Delta / BaseAvgSUM) if BaseAvgSUM != 0 else 0.0
+                avg_sum_noisy = float(np.mean(avg_sums_this_level)) if avg_sums_this_level else 0.0
+                delta = float(base_avg_sum - avg_sum_noisy)
+                rel_drop = float(delta / base_avg_sum) if base_avg_sum != 0 else 0.0
 
                 summary_rows.append({
                     'Noise': noise,
                     'Level': int(lvl),
-                    'BaseAvgSUM': BaseAvgSUM,
-                    'AvgSUM_noisy': AvgSUM_noisy,
-                    'Delta': Delta,
-                    'RelDrop': RelDrop
+                    'BaseAvgSUM': base_avg_sum,
+                    'AvgSUM_noisy': avg_sum_noisy,
+                    'Delta': delta,
+                    'RelDrop': rel_drop
                 })
 
         if progress:
@@ -286,86 +305,86 @@ class ToponymDialog(QDialog):
 
         df_summary = pd.DataFrame(summary_rows)
         self._last_verif_results = {
-            'BaseAvgSUM': BaseAvgSUM,
+            'BaseAvgSUM': base_avg_sum,
             'summary': df_summary,
             'journal': journal_for_export,
             'sum_per_trial': sum_per_trial
         }
 
-        out_lines = []
-        out_lines.append(f"BaseAvgSUM (среднее SUM по исходному списку) = {BaseAvgSUM:.6f}")
-        out_lines.append("Сводка (Noise / Level / AvgSUM_noisy / Delta / RelDrop):")
+        out_lines = [
+            f"BaseAvgSUM (среднее SUM по исходному списку) = {base_avg_sum:.6f}",
+            "Сводка (Noise / Level / AvgSUM_noisy / Delta / RelDrop):"
+        ]
         for _, r in df_summary.iterrows():
-            out_lines.append(f"{r['Noise']:<12} {int(r['Level']):>3}% | AvgSUM={r['AvgSUM_noisy']:.6f}  Delta={r['Delta']:.6f}  RelDrop={r['RelDrop']:.3%}")
+            out_lines.append(
+                f"{r['Noise']:<14} {int(r['Level']):>3}% | "
+                f"AvgSUM={r['AvgSUM_noisy']:.6f}  Delta={r['Delta']:.6f}  RelDrop={r['RelDrop']:.3%}"
+            )
         self.verif_area.setText("\n".join(out_lines))
 
-        try:
-            ts = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
-            fname = f"verification_avgsum_{ts}.xlsx"
-            try:
-                save_dir = os.getcwd()
-            except Exception:
-                save_dir = tempfile.gettempdir()
-            if not os.path.isdir(save_dir):
-                save_dir = tempfile.gettempdir()
-            save_path = os.path.join(save_dir, fname)
+        ts = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+        default_xlsx = f"verification_avgsum_{ts}.xlsx"
+        save_path, _ = QFileDialog.getSaveFileName(
+            self, "Сохранить отчёт верификации", default_xlsx, "Excel Files (*.xlsx)"
+        )
+        if not save_path:
+            self.verif_area.append("\nСохранение в Excel и построение графиков пропущены.")
+            return
+        if not save_path.lower().endswith('.xlsx'):
+            save_path += '.xlsx'
 
+        try:
             with pd.ExcelWriter(save_path, engine='openpyxl') as writer:
                 df_summary.to_excel(writer, sheet_name='Summary', index=False)
 
                 for noise, rows in journal_for_export.items():
                     if rows:
-                        df_j = pd.DataFrame(rows)
-                        sheet_name = f"{noise}_journal"
-                        if len(sheet_name) > 31:
-                            sheet_name = sheet_name[:31]
+                        sheet_name = f"{noise}_journal"[:31]
                         base = sheet_name
                         idx = 1
                         while sheet_name in writer.sheets:
                             sheet_name = (base[:28] + f"_{idx}") if len(base) > 28 else f"{base}_{idx}"
                             idx += 1
-                        df_j.to_excel(writer, sheet_name=sheet_name, index=False)
+                        pd.DataFrame(rows).to_excel(writer, sheet_name=sheet_name, index=False)
 
                 for noise, rows in sum_per_trial.items():
                     if rows:
-                        df_pt = pd.DataFrame(rows)
-                        sheet_name = f"{noise}_trial_sums"
-                        if len(sheet_name) > 31:
-                            sheet_name = sheet_name[:31]
+                        sheet_name = f"{noise}_trial_sums"[:31]
                         base = sheet_name
                         idx = 1
                         while sheet_name in writer.sheets:
                             sheet_name = (base[:28] + f"_{idx}") if len(base) > 28 else f"{base}_{idx}"
                             idx += 1
-                        df_pt.to_excel(writer, sheet_name=sheet_name, index=False)
+                        pd.DataFrame(rows).to_excel(writer, sheet_name=sheet_name, index=False)
 
-            plots_dir = os.path.join(save_dir, f"verification_plots_{ts}")
+            base_dir = os.path.dirname(os.path.abspath(save_path))
+            plots_dir = os.path.join(base_dir, f"verification_plots_{ts}")
             os.makedirs(plots_dir, exist_ok=True)
 
             pivot = df_summary.pivot_table(index='Level', columns='Noise', values='AvgSUM_noisy')
 
-            plt.figure(figsize=(8,5))
+            plt.figure(figsize=(8, 5))
             for noise in pivot.columns:
                 series = pivot[noise].reindex(sorted(pivot.index))
                 plt.plot(series.index, series.values, marker='o', label=noise)
-            plt.hlines(BaseAvgSUM, xmin=min(pivot.index), xmax=max(pivot.index), linestyles='--', label='BaseAvgSUM')
+            plt.hlines(base_avg_sum, xmin=min(pivot.index), xmax=max(pivot.index), linestyles='--', label='BaseAvgSUM')
             plt.title("AvgSUM (по списку) vs Noise Level — все шумы")
             plt.xlabel("Noise level (%)")
             plt.ylabel("AvgSUM")
             plt.xticks(sorted(pivot.index))
             plt.grid(True)
             plt.legend(loc='best', fontsize='small')
-            combined_png = os.path.join(plots_dir, f"avgsum_all_noises.png")
+            combined_png = os.path.join(plots_dir, "avgsum_all_noises.png")
             plt.tight_layout()
             plt.savefig(combined_png)
             plt.close()
 
             noise_pngs = {}
             for noise in pivot.columns:
-                plt.figure(figsize=(6,4))
+                plt.figure(figsize=(6, 4))
                 series = pivot[noise].reindex(sorted(pivot.index))
                 plt.plot(series.index, series.values, marker='o')
-                plt.hlines(BaseAvgSUM, xmin=min(pivot.index), xmax=max(pivot.index), linestyles='--')
+                plt.hlines(base_avg_sum, xmin=min(pivot.index), xmax=max(pivot.index), linestyles='--')
                 plt.title(f"AvgSUM vs Level — {noise}")
                 plt.xlabel("Noise level (%)")
                 plt.ylabel("AvgSUM")
@@ -379,7 +398,7 @@ class ToponymDialog(QDialog):
 
             delta_pivot = df_summary.pivot_table(index='Level', columns='Noise', values='Delta')
             delta_pngs = {}
-            plt.figure(figsize=(8,5))
+            plt.figure(figsize=(8, 5))
             for noise in delta_pivot.columns:
                 series = delta_pivot[noise].reindex(sorted(delta_pivot.index))
                 plt.plot(series.index, series.values, marker='o', label=noise)
@@ -389,13 +408,13 @@ class ToponymDialog(QDialog):
             plt.xticks(sorted(delta_pivot.index))
             plt.grid(True)
             plt.legend(loc='best', fontsize='small')
-            delta_combined_png = os.path.join(plots_dir, f"delta_all_noises.png")
+            delta_combined_png = os.path.join(plots_dir, "delta_all_noises.png")
             plt.tight_layout()
             plt.savefig(delta_combined_png)
             plt.close()
 
             for noise in delta_pivot.columns:
-                plt.figure(figsize=(6,4))
+                plt.figure(figsize=(6, 4))
                 series = delta_pivot[noise].reindex(sorted(delta_pivot.index))
                 plt.plot(series.index, series.values, marker='o')
                 plt.title(f"Delta vs Level — {noise}")
@@ -410,27 +429,18 @@ class ToponymDialog(QDialog):
                 delta_pngs[noise] = png_file
 
             wb = load_workbook(save_path)
-            charts_name = 'Charts'
-            if charts_name in wb.sheetnames:
-                charts_name = f"Charts_{ts}"
+            charts_name = 'Charts' if 'Charts' not in wb.sheetnames else f"Charts_{ts}"
             ws = wb.create_sheet(title=charts_name)
 
-            def insert_image(ws, img_path, cell):
-                try:
-                    img = XLImage(img_path)
-                    img.width = img.width
-                    img.height = img.height
-                    ws.add_image(img, cell)
-                except Exception:
-                    pass
+            def insert_image(target_ws, img_path, cell):
+                with contextlib.suppress(Exception):
+                    target_ws.add_image(XLImage(img_path), cell)
 
             insert_image(ws, combined_png, 'A1')
             insert_image(ws, delta_combined_png, 'A25')
 
             for noise, png_path in noise_pngs.items():
-                sheet_nm = f"{noise}_chart"
-                if len(sheet_nm) > 31:
-                    sheet_nm = sheet_nm[:31]
+                sheet_nm = f"{noise}_chart"[:31]
                 unique = sheet_nm
                 idxn = 1
                 while unique in wb.sheetnames:
@@ -438,24 +448,21 @@ class ToponymDialog(QDialog):
                     idxn += 1
                 wsn = wb.create_sheet(title=unique)
                 insert_image(wsn, png_path, 'A1')
-                dpath = delta_pngs.get(noise)
-                if dpath:
-                    insert_image(wsn, dpath, 'A25')
+                if noise in delta_pngs:
+                    insert_image(wsn, delta_pngs[noise], 'A25')
 
             wb.save(save_path)
 
             self.verif_area.append(f"\nАвто-экспорт: {save_path}")
-            self.verif_area.append(f"\nPNG графики сохранены в: {plots_dir}")
+            self.verif_area.append(f"PNG графики сохранены в: {plots_dir}")
 
         except Exception as e:
             self.verif_area.append(f"\nОшибка при экспорте/построении графиков: {e}")
 
 
-
 class WordProcessingApp(QWidget):
     def __init__(self):
         super().__init__()
-        self.initUI()
         self.words_set1 = []
         self.words_set2 = []
         self.last_matrix = None
@@ -465,6 +472,8 @@ class WordProcessingApp(QWidget):
         self.row_indices = []
         self.dictionary = []
         self.history_metrics = []
+        self.history_max = []
+        self.repl_counts = []
         self.original_set1 = []
         self.original_set2 = []
         self.sorted_indices = None
@@ -476,19 +485,18 @@ class WordProcessingApp(QWidget):
             3: "D3: Первые две согласные"
         }
 
-        self.transform_type = 0
-        self.metric_type = 0
+        self.transform_type = TransformModel.RAW
+        self.metric_type = Metric.RATCLIFF
         self.d3_metrics = {}
-        self.russian_alphabet = ['а', 'б', 'в', 'г', 'д', 'е', 'ё', 'ж', 'з', 'и', 'й', 'к', 'л', 'м', 'н', 'о',
-                                 'п', 'р', 'с', 'т', 'у', 'ф', 'х', 'ц', 'ч', 'ш', 'щ', 'ъ', 'ы', 'ь', 'э', 'ю', 'я']
+        self.russian_alphabet = RUSSIAN_ALPHABET
+        self.initUI()
 
     def initUI(self):
         self.verif = VerificationSuite(self)
         self.setWindowTitle("Помощник лингвиста")
-        self.setFixedSize(1800, 850)
+        self.resize(1500, 820)
+        self.setMinimumSize(1100, 680)
         main_layout = QVBoxLayout()
-
-        data_group = QHBoxLayout()
 
         data_buttons_layout = QHBoxLayout()
         self.load_button1 = QPushButton("Загрузить список A")
@@ -509,14 +517,12 @@ class WordProcessingApp(QWidget):
 
         self.process_button = QPushButton("Обработать слова")
         self.process_button.clicked.connect(self.process_words)
-        self.process_button.setFixedHeight(40)
+        self.process_button.setMinimumHeight(38)
         data_buttons_layout.addWidget(self.process_button)
 
-        data_group.addLayout(data_buttons_layout)
-        main_layout.addLayout(data_group)
+        main_layout.addLayout(data_buttons_layout)
 
         model_group = QHBoxLayout()
-
         model_group.addWidget(QLabel("Модель преобразования:"))
         self.transform_combo = QComboBox()
         self.transform_combo.addItems([
@@ -545,7 +551,6 @@ class WordProcessingApp(QWidget):
         main_layout.addLayout(model_group)
 
         export_group = QHBoxLayout()
-
         export_group.addWidget(QLabel("Экспорт результатов:"))
 
         self.export_button = QPushButton("Матрица")
@@ -576,7 +581,6 @@ class WordProcessingApp(QWidget):
         main_layout.addLayout(export_group)
 
         analysis_group = QHBoxLayout()
-
         analysis_group.addWidget(QLabel("Визуализация:"))
 
         self.graph_button = QPushButton("График средних")
@@ -639,6 +643,7 @@ class WordProcessingApp(QWidget):
     def create_labeled_area(self, label_text, text_edit):
         area_layout = QVBoxLayout()
         label = QLabel(label_text)
+        label.setStyleSheet("font-weight: bold;")
         area_layout.addWidget(label)
         area_layout.addWidget(text_edit)
         container = QWidget()
@@ -646,12 +651,10 @@ class WordProcessingApp(QWidget):
         return container
 
     def open_toponym_dialog(self):
-        dlg = ToponymDialog(self)
-        dlg.exec_()
+        ToponymDialog(self).exec_()
 
     def open_batch_searcher_dialog(self):
-        dlg = BatchSearcherDialog(self)
-        dlg.exec_()
+        BatchSearcherDialog(self).exec_()
 
     def create_progress_dialog(self, title, label_text):
         progress = QProgressDialog(label_text, None, 0, 100, self)
@@ -665,56 +668,47 @@ class WordProcessingApp(QWidget):
         return progress
 
     def load_list1(self):
-        file_path, _ = QFileDialog.getOpenFileName(self, "Загрузить список A", "",
-                                                   "Excel Files (*.xlsx);;CSV Files (*.csv)")
+        file_path, _ = QFileDialog.getOpenFileName(
+            self, "Загрузить список A", "", "Excel Files (*.xlsx);;CSV Files (*.csv)"
+        )
         if not file_path:
             return
-        progress = self.create_progress_dialog("Загрузка списка A", "Начало загрузки списка A...")
-        if file_path.endswith('.xlsx'):
-            df = pd.read_excel(file_path, header=None)
-            self.words_set1 = df[0].dropna().tolist()
-        else:
-            self.words_set1 = pd.read_csv(file_path, header=None)[0].tolist()
-
-        numbered_words = [f"{i + 1}. {word}" for i, word in enumerate(self.words_set1)]
-        self.words_area1.setText("\n".join(numbered_words))
-        progress.setValue(100)
-        progress.close()
-        self.enable_buttons_if_ready()
+        try:
+            progress = self.create_progress_dialog("Загрузка списка A", "Начало загрузки списка A...")
+            self.words_set1 = _read_word_list_file(file_path)
+            numbered_words = [f"{i + 1}. {word}" for i, word in enumerate(self.words_set1)]
+            self.words_area1.setText("\n".join(numbered_words))
+            progress.setValue(100)
+            progress.close()
+            self.enable_buttons_if_ready()
+        except Exception as e:
+            QMessageBox.critical(self, "Ошибка", f"Не удалось загрузить список A:\n{e}")
 
     def load_list2(self):
-        file_path, _ = QFileDialog.getOpenFileName(self, "Загрузить список B", "",
-                                                   "Excel Files (*.xlsx);;CSV Files (*.csv)")
+        file_path, _ = QFileDialog.getOpenFileName(
+            self, "Загрузить список B", "", "Excel Files (*.xlsx);;CSV Files (*.csv)"
+        )
         if not file_path:
             return
-        progress = self.create_progress_dialog("Загрузка списка B", "Начало загрузки списка B...")
-        if file_path.endswith('.xlsx'):
-            df = pd.read_excel(file_path, header=None)
-            self.words_set2 = df[0].dropna().tolist()
-        else:
-            self.words_set2 = pd.read_csv(file_path, header=None)[0].tolist()
-
-        numbered_words = [f"{i + 1}. {word}" for i, word in enumerate(self.words_set2)]
-        self.words_area2.setText("\n".join(numbered_words))
-        progress.setValue(100)
-        progress.close()
-        self.enable_buttons_if_ready()
+        try:
+            progress = self.create_progress_dialog("Загрузка списка B", "Начало загрузки списка B...")
+            self.words_set2 = _read_word_list_file(file_path)
+            numbered_words = [f"{i + 1}. {word}" for i, word in enumerate(self.words_set2)]
+            self.words_area2.setText("\n".join(numbered_words))
+            progress.setValue(100)
+            progress.close()
+            self.enable_buttons_if_ready()
+        except Exception as e:
+            QMessageBox.critical(self, "Ошибка", f"Не удалось загрузить список B:\n{e}")
 
     def enable_buttons_if_ready(self):
-        if self.words_set1 and self.words_set2:
-            self.process_button.setEnabled(True)
-            self.transform_combo.setEnabled(True)
-            self.metric_combo.setEnabled(True)
-            self.export_complex_dict_button.setEnabled(True)
-            self.replace_button.setEnabled(True)
-            self.plot_history_button.setEnabled(True)
-        else:
-            self.process_button.setEnabled(False)
-            self.transform_combo.setEnabled(False)
-            self.metric_combo.setEnabled(False)
-            self.export_complex_dict_button.setEnabled(False)
-            self.replace_button.setEnabled(False)
-            self.plot_history_button.setEnabled(False)
+        ready = bool(self.words_set1) and bool(self.words_set2)
+        self.process_button.setEnabled(ready)
+        self.transform_combo.setEnabled(ready)
+        self.metric_combo.setEnabled(ready)
+        self.export_complex_dict_button.setEnabled(ready)
+        self.replace_button.setEnabled(ready)
+        self.plot_history_button.setEnabled(ready)
 
     def update_transform_type(self, index):
         self.transform_type = index
@@ -730,129 +724,107 @@ class WordProcessingApp(QWidget):
         progress = self.create_progress_dialog("Обработка слов", "Обработка слов...")
         progress.setValue(10)
 
-        if self.transform_type == 3:
+        if self.transform_type == TransformModel.FIRST_TWO_CONSONANTS:
             progress.setLabelText("Преобразование слов по модели D3...")
-            transformed_set1 = [self.dolgopolsky_transform(word, transform_type=3) for word in self.words_set1]
-            transformed_set2 = [self.dolgopolsky_transform(word, transform_type=3) for word in self.words_set2]
+            transformed_set1 = [self.dolgopolsky_transform(word, transform_type=TransformModel.FIRST_TWO_CONSONANTS) for word in self.words_set1]
+            transformed_set2 = [self.dolgopolsky_transform(word, transform_type=TransformModel.FIRST_TWO_CONSONANTS) for word in self.words_set2]
             progress.setValue(40)
             progress.setLabelText("Сравнение слов по модели D3...")
-            M = 0
-            N = len(self.words_set1) * len(self.words_set2)
-            for code1 in transformed_set1:
-                for code2 in transformed_set2:
-                    if code1 == code2:
-                        M += 1
-            S = M / N if N > 0 else 0.0
-            self.d3_metrics = {'S': S, 'M': M, 'N': N}
-            results_text = (
-                f"Метрика S для D₃: {S:.4f}\n"
-                f"Совпадающие пары (M): {M}\n"
-                f"Общее количество пар (N): {N}"
+            matches = sum(1 for c1 in transformed_set1 for c2 in transformed_set2 if c1 == c2)
+            total_pairs = len(self.words_set1) * len(self.words_set2)
+            s_metric = matches / total_pairs if total_pairs > 0 else 0.0
+            self.d3_metrics = {'S': s_metric, 'M': matches, 'N': total_pairs}
+            self.matrix_area.setText(
+                f"Метрика S для D₃: {s_metric:.4f}\n"
+                f"Совпадающие пары (M): {matches}\n"
+                f"Общее количество пар (N): {total_pairs}"
             )
-            self.matrix_area.setText(results_text)
             self.dictionary_area.clear()
             progress.setValue(100)
             progress.close()
-            self.export_button.setEnabled(True)
-            self.export_word_button.setEnabled(True)
-            self.export_sorted_matrix_button.setEnabled(False)
-            self.export_dict_button.setEnabled(False)
-            self.graph_button.setEnabled(False)
-            self.dict_graph_button.setEnabled(False)
-            self.export_complex_dict_button.setEnabled(False)
-        else:
-            progress.setLabelText(f"Преобразование слов по модели {self.model_descriptions[self.transform_type]}...")
-            transformed_set1 = [self.dolgopolsky_transform(word, transform_type=self.transform_type) for word in
-                                self.words_set1]
-            transformed_set2 = [self.dolgopolsky_transform(word, transform_type=self.transform_type) for word in
-                                self.words_set2]
-            progress.setValue(30)
-            progress.setLabelText("Вычисление матрицы сходства/расстояний...")
-
-            self.last_matrix = self.create_similarity_matrix(transformed_set1, transformed_set2)
-            progress.setValue(50)
-            progress.setLabelText("Сортировка матрицы и построение словаря...")
-            if self.metric_type >= 3:
-                self.row_indices = np.argsort(np.min(self.last_matrix, axis=1))
-                self.sorted_matrix = self.last_matrix[self.row_indices]
-                self.sorted_indices = np.argsort(self.sorted_matrix, axis=1)
-                self.sorted_matrix = np.take_along_axis(self.sorted_matrix, self.sorted_indices, axis=1)
-                self.sorted_extra_matrix = np.take_along_axis(self.extra_matrix[self.row_indices], self.sorted_indices,
-                                                              axis=1)
-            else:
-                self.row_indices = np.argsort(-np.max(self.last_matrix, axis=1))
-                self.sorted_matrix = self.last_matrix[self.row_indices]
-                self.sorted_indices = np.argsort(-self.sorted_matrix, axis=1)
-                self.sorted_matrix = np.take_along_axis(self.sorted_matrix, self.sorted_indices, axis=1)
-                self.sorted_extra_matrix = np.take_along_axis(self.extra_matrix[self.row_indices], self.sorted_indices,
-                                                              axis=1)
-
-            avg_value = np.mean(self.last_matrix)
-            row_vals = np.max(self.last_matrix, axis=1) if self.metric_type < 3 else np.min(self.last_matrix, axis=1)
-            col_vals = np.max(self.last_matrix, axis=0) if self.metric_type < 3 else np.min(self.last_matrix, axis=0)
-            avg_row_stat = np.mean(row_vals)
-            avg_col_stat = np.mean(col_vals)
-            var_matrix = np.var(self.last_matrix)
-            var_row = np.var(row_vals)
-            var_col = np.var(col_vals)
-            avg_col_sorted = np.mean(self.sorted_matrix, axis=0)
-            avg_col_sorted_text = "\n".join(
-                f"Столбец {i + 1}: {value:.2f}" for i, value in enumerate(avg_col_sorted)
-            )
-
-            metric_name = self.metric_combo.currentText()
-            results_text = (
-                f"Метрика: {metric_name}\n"
-                f"Среднее по всему полю: {avg_value:.6f}\n"
-                f"Среднее по строкам: {avg_row_stat:.6f}\n"
-                f"Среднее по столбцам: {avg_col_stat:.6f}\n"
-                f"Дисперсия матрицы: {var_matrix:.6f}\n"
-                f"Дисперсия по строкам: {var_row:.6f}\n"
-                f"Дисперсия по столбцам: {var_col:.6f}\n"
-                f"Средние по столбцам (отсортированная):\n{avg_col_sorted_text}"
-            )
-            self.matrix_area.setText(results_text)
-
-            self.dictionary = []
-            top_n = 10
-            for i in range(self.sorted_matrix.shape[0]):
-                n = min(top_n, self.sorted_matrix.shape[1])
-                for j in range(n):
-                    entry = {
-                        "Слово A": self.words_set1[self.row_indices[i]],
-                        "Слово B": self.words_set2[self.sorted_indices[i, j]],
-                        "Значение": self.sorted_matrix[i, j]
-                    }
-                    self.dictionary.append(entry)
-
-            dictionary_text = "\n".join(
-                f"{entry['Слово A']} - {entry['Слово B']}: {entry['Значение']:.6f}" for entry in self.dictionary
-            )
-            self.dictionary_area.setText(dictionary_text)
-            progress.setValue(100)
-            progress.close()
             self.enable_all_buttons()
+            return
+
+        progress.setLabelText(f"Преобразование слов по модели {self.model_descriptions[self.transform_type]}...")
+        transformed_set1 = [self.dolgopolsky_transform(word, transform_type=self.transform_type) for word in self.words_set1]
+        transformed_set2 = [self.dolgopolsky_transform(word, transform_type=self.transform_type) for word in self.words_set2]
+        progress.setValue(30)
+        progress.setLabelText("Вычисление матрицы сходства/расстояний...")
+
+        self.last_matrix = self.create_similarity_matrix(transformed_set1, transformed_set2)
+        progress.setValue(50)
+        progress.setLabelText("Сортировка матрицы и построение словаря...")
+
+        if not is_similarity_metric(self.metric_type):
+            self.row_indices = np.argsort(np.min(self.last_matrix, axis=1))
+            self.sorted_matrix = self.last_matrix[self.row_indices]
+            self.sorted_indices = np.argsort(self.sorted_matrix, axis=1)
+        else:
+            self.row_indices = np.argsort(-np.max(self.last_matrix, axis=1))
+            self.sorted_matrix = self.last_matrix[self.row_indices]
+            self.sorted_indices = np.argsort(-self.sorted_matrix, axis=1)
+
+        self.sorted_matrix = np.take_along_axis(self.sorted_matrix, self.sorted_indices, axis=1)
+        self.sorted_extra_matrix = np.take_along_axis(
+            self.extra_matrix[self.row_indices], self.sorted_indices, axis=1
+        )
+
+        avg_value = np.mean(self.last_matrix)
+        row_vals = np.max(self.last_matrix, axis=1) if is_similarity_metric(self.metric_type) else np.min(self.last_matrix, axis=1)
+        col_vals = np.max(self.last_matrix, axis=0) if is_similarity_metric(self.metric_type) else np.min(self.last_matrix, axis=0)
+        avg_row_stat = np.mean(row_vals)
+        avg_col_stat = np.mean(col_vals)
+        var_matrix = np.var(self.last_matrix)
+        var_row = np.var(row_vals)
+        var_col = np.var(col_vals)
+        avg_col_sorted = np.mean(self.sorted_matrix, axis=0)
+        avg_col_sorted_text = "\n".join(
+            f"Столбец {i + 1}: {value:.2f}" for i, value in enumerate(avg_col_sorted)
+        )
+
+        metric_name = self.metric_combo.currentText()
+        results_text = (
+            f"Метрика: {metric_name}\n"
+            f"Среднее по всему полю: {avg_value:.6f}\n"
+            f"Среднее по строкам: {avg_row_stat:.6f}\n"
+            f"Среднее по столбцам: {avg_col_stat:.6f}\n"
+            f"Дисперсия матрицы: {var_matrix:.6f}\n"
+            f"Дисперсия по строкам: {var_row:.6f}\n"
+            f"Дисперсия по столбцам: {var_col:.6f}\n"
+            f"Средние по столбцам (отсортированная):\n{avg_col_sorted_text}"
+        )
+        self.matrix_area.setText(results_text)
+
+        self.dictionary = []
+        top_n = 10
+        for i in range(self.sorted_matrix.shape[0]):
+            n = min(top_n, self.sorted_matrix.shape[1])
+            for j in range(n):
+                self.dictionary.append({
+                    "Слово A": self.words_set1[self.row_indices[i]],
+                    "Слово B": self.words_set2[self.sorted_indices[i, j]],
+                    "Значение": self.sorted_matrix[i, j]
+                })
+
+        self.dictionary_area.setText("\n".join(
+            f"{entry['Слово A']} - {entry['Слово B']}: {entry['Значение']:.6f}" for entry in self.dictionary
+        ))
+        progress.setValue(100)
+        progress.close()
+        self.enable_all_buttons()
 
     def enable_all_buttons(self):
-        if self.transform_type == 3:
-            self.export_button.setEnabled(True)
-            self.export_word_button.setEnabled(True)
-            self.export_sorted_matrix_button.setEnabled(False)
-            self.export_dict_button.setEnabled(False)
-            self.graph_button.setEnabled(False)
-            self.dict_graph_button.setEnabled(False)
-            self.export_complex_dict_button.setEnabled(False)
-        else:
-            self.export_button.setEnabled(True)
-            self.export_sorted_matrix_button.setEnabled(True)
-            self.export_dict_button.setEnabled(True)
-            self.export_word_button.setEnabled(True)
-            self.graph_button.setEnabled(True)
-            self.dict_graph_button.setEnabled(True)
-            self.export_complex_dict_button.setEnabled(True)
+        is_d3 = self.transform_type == TransformModel.FIRST_TWO_CONSONANTS
+        self.export_button.setEnabled(True)
+        self.export_word_button.setEnabled(True)
+        self.export_sorted_matrix_button.setEnabled(not is_d3)
+        self.export_dict_button.setEnabled(not is_d3)
+        self.graph_button.setEnabled(not is_d3)
+        self.dict_graph_button.setEnabled(not is_d3)
+        self.export_complex_dict_button.setEnabled(not is_d3)
 
     def create_similarity_matrix(self, list1, list2):
-        coeff_matrix = np.zeros((len(list1), len(list2)))
+        coeff_matrix = np.zeros((len(list1), len(list2)), dtype=float)
         extra_matrix = np.zeros((len(list1), len(list2)), dtype=float)
         for i, word1 in enumerate(list1):
             for j, word2 in enumerate(list2):
@@ -862,229 +834,89 @@ class WordProcessingApp(QWidget):
         self.extra_matrix = extra_matrix
         return coeff_matrix
 
-    def ratcliff_similarity(self, word1, word2):
-        if not word1 or not word2:
-            return 0.0
-        word1 = word1.lower()
-        word2 = word2.lower()
-        common = []
-        chars1 = list(word1)
-        chars2 = list(word2)
-        for char in chars1:
-            if char in chars2:
-                common.append(char)
-                chars2.remove(char)
-        return 2 * len(common) / (len(word1) + len(word2))
-
-    def longest_common_substring_length(self, s1, s2):
-        m, n = len(s1), len(s2)
-        dp = [[0] * (n + 1) for _ in range(m + 1)]
-        longest = 0
-        for i in range(1, m + 1):
-            for j in range(1, n + 1):
-                if s1[i - 1] == s2[j - 1]:
-                    dp[i][j] = dp[i - 1][j - 1] + 1
-                    longest = max(longest, dp[i][j])
-                else:
-                    dp[i][j] = 0
-        return longest
-
-    def longest_common_substring_info(self, s1, s2):
-        s1_lower = s1.lower()
-        s2_lower = s2.lower()
-        m, n = len(s1_lower), len(s2_lower)
-        dp = [[0] * (n + 1) for _ in range(m + 1)]
-        longest = 0
-        end_index_s1 = 0
-        end_index_s2 = 0
-        for i in range(1, m + 1):
-            for j in range(1, n + 1):
-                if s1_lower[i - 1] == s2_lower[j - 1]:
-                    dp[i][j] = dp[i - 1][j - 1] + 1
-                    if dp[i][j] > longest:
-                        longest = dp[i][j]
-                        end_index_s1 = i
-                        end_index_s2 = j
-                else:
-                    dp[i][j] = 0
-        start_index_s1 = end_index_s1 - longest
-        start_index_s2 = end_index_s2 - longest if longest > 0 else 0
-        return start_index_s1, start_index_s2, longest
-
-    def longest_common_prefix(self, s1, s2):
-        s1_lower = s1.lower()
-        s2_lower = s2.lower()
-        count = 0
-        for ch1, ch2 in zip(s1_lower, s2_lower):
-            if ch1 == ch2:
-                count += 1
-            else:
-                break
-        return count
-
-    def levenshtein_distance(self, s1, s2):
-        s1 = s1.lower()
-        s2 = s2.lower()
-        m, n = len(s1), len(s2)
-        if m == 0:
-            return n
-        if n == 0:
-            return m
-        dp = [[0] * (n + 1) for _ in range(m + 1)]
-        for i in range(m + 1):
-            dp[i][0] = i
-        for j in range(n + 1):
-            dp[0][j] = j
-        for i in range(1, m + 1):
-            for j in range(1, n + 1):
-                cost = 0 if s1[i - 1] == s2[j - 1] else 1
-                dp[i][j] = min(
-                    dp[i - 1][j] + 1,
-                    dp[i][j - 1] + 1,
-                    dp[i - 1][j - 1] + cost
-                )
-        return dp[m][n]
-
-    def letter_frequency_vector(self, word):
-        word_lower = word.lower()
-        freq = [0] * len(self.russian_alphabet)
-        for ch in word_lower:
-            if ch in self.russian_alphabet:
-                idx = self.russian_alphabet.index(ch)
-                freq[idx] += 1
-        return np.array(freq, dtype=float)
-
     def compute_similarity_metrics(self, word1, word2):
-        if self.metric_type == 0:
-            coef = self.ratcliff_similarity(word1, word2)
-            extra = self.longest_common_substring_length(word1, word2)
-            return coef, extra
-        elif self.metric_type == 1:
-            start1, start2, lcs_len = self.longest_common_substring_info(word1, word2)
-            prefix1 = word1[:start1]
-            prefix2 = word2[:start2]
-            cp = self.longest_common_prefix(prefix1, prefix2)
-            suffix1 = word1[start1 + lcs_len:]
-            suffix2 = word2[start2 + lcs_len:]
-            cs = self.longest_common_prefix(suffix1, suffix2)
-            if (start1 == 0 and start2 + lcs_len == len(word2)) or (start2 == 0 and start1 + lcs_len == len(word1)):
-                additional_common = 0
-            elif start1 == 0 or start2 == 0:
-                additional_common = cs
-            elif start1 + lcs_len == len(word1) or start2 + lcs_len == len(word2):
-                additional_common = cp
-            else:
-                additional_common = cp + cs
-
-            common_total = lcs_len + additional_common
-            coef = 2 * common_total / (len(word1) + len(word2)) if (len(word1) + len(word2)) > 0 else 0
-            return coef, lcs_len
-        elif self.metric_type == 2:
-            dist = self.levenshtein_distance(word1, word2)
-            max_len = max(len(word1), len(word2))
-            coef = 1 - (dist / max_len) if max_len > 0 else 1
-            return coef, dist
-        elif self.metric_type == 3:
-            vec1 = self.letter_frequency_vector(word1)
-            vec2 = self.letter_frequency_vector(word2)
-            dist = np.sum(np.abs(vec1 - vec2))
-            return dist, 0
-        elif self.metric_type == 4:
-            vec1 = self.letter_frequency_vector(word1)
-            vec2 = self.letter_frequency_vector(word2)
-            dist = np.linalg.norm(vec1 - vec2)
-            return dist, 0
-        elif self.metric_type == 5:
-            vec1 = self.letter_frequency_vector(word1)
-            vec2 = self.letter_frequency_vector(word2)
-            if np.linalg.norm(vec1) == 0 or np.linalg.norm(vec2) == 0:
-                return 1.0, 0
-            cosine_sim = np.dot(vec1, vec2) / (np.linalg.norm(vec1) * np.linalg.norm(vec2))
-            dist = 1 - cosine_sim
-            return dist, 0
-        else:
-            return 0.0, 0
+        return compute_similarity_metrics(word1, word2, self.metric_type, self.russian_alphabet)
 
     def dolgopolsky_transform(self, word, transform_type):
         return dolgopolsky_transform(word, transform_type)
 
     def export_to_excel(self):
-        progress = self.create_progress_dialog("Экспорт в Excel", "Экспорт в Excel...")
-        if self.transform_type == 3:
+        if self.transform_type == TransformModel.FIRST_TWO_CONSONANTS:
             if not self.d3_metrics:
                 return
             file_path, _ = QFileDialog.getSaveFileName(self, "Экспорт результатов D₃", "", "Excel Files (*.xlsx)")
-            if file_path:
-                df = pd.DataFrame({
-                    "Метрика S": [self.d3_metrics['S']],
-                    "Совпадающие пары (M)": [self.d3_metrics['M']],
-                    "Общее количество пар (N)": [self.d3_metrics['N']]
-                })
-                df.to_excel(file_path, index=False)
-        else:
-            if self.last_matrix is None:
-                self.matrix_area.setText("Нет данных для экспорта. Пожалуйста, обработайте слова.")
+            if not file_path:
                 return
-            file_path, _ = QFileDialog.getSaveFileName(self, "Экспорт матрицы в Excel", "", "Excel Files (*.xlsx)")
-            if file_path:
-                index_labels = [f"{word}:{self.dolgopolsky_transform(word, transform_type=self.transform_type)}" for
-                                word in self.words_set1]
-                column_labels = [f"{word}:{self.dolgopolsky_transform(word, transform_type=self.transform_type)}" for
-                                 word in self.words_set2]
-                matrix_data = []
-                for i in range(self.last_matrix.shape[0]):
-                    row_data = []
-                    for j in range(self.last_matrix.shape[1]):
-                        row_data.append(f"{self.last_matrix[i, j]:.6f}")
-                    matrix_data.append(row_data)
-                df = pd.DataFrame(matrix_data, index=index_labels, columns=column_labels)
-                df.to_excel(file_path, sheet_name="Матрица")
+            progress = self.create_progress_dialog("Экспорт в Excel", "Экспорт в Excel...")
+            df = pd.DataFrame({
+                "Метрика S": [self.d3_metrics['S']],
+                "Совпадающие пары (M)": [self.d3_metrics['M']],
+                "Общее количество пар (N)": [self.d3_metrics['N']]
+            })
+            df.to_excel(file_path, index=False)
+            progress.setValue(100)
+            progress.close()
+            return
+
+        if self.last_matrix is None:
+            self.matrix_area.setText("Нет данных для экспорта. Пожалуйста, обработайте слова.")
+            return
+        file_path, _ = QFileDialog.getSaveFileName(self, "Экспорт матрицы в Excel", "", "Excel Files (*.xlsx)")
+        if not file_path:
+            return
+        progress = self.create_progress_dialog("Экспорт в Excel", "Экспорт в Excel...")
+        index_labels = [f"{word}:{self.dolgopolsky_transform(word, self.transform_type)}" for word in self.words_set1]
+        column_labels = [f"{word}:{self.dolgopolsky_transform(word, self.transform_type)}" for word in self.words_set2]
+        matrix_data = [
+            [f"{self.last_matrix[i, j]:.6f}" for j in range(self.last_matrix.shape[1])]
+            for i in range(self.last_matrix.shape[0])
+        ]
+        df = pd.DataFrame(matrix_data, index=index_labels, columns=column_labels)
+        df.to_excel(file_path, sheet_name="Матрица")
         progress.setValue(100)
         progress.close()
 
     def export_sorted_matrix_to_excel(self):
-        progress = self.create_progress_dialog("Экспорт отсортированной матрицы",
-                                               "Экспорт отсортированной матрицы в Excel...")
         if self.sorted_matrix is None:
             self.matrix_area.setText("Нет данных для экспорта. Пожалуйста, обработайте слова.")
             return
-        file_path, _ = QFileDialog.getSaveFileName(self, "Экспорт отсортированной матрицы в Excel", "",
-                                                   "Excel Files (*.xlsx)")
-        if file_path:
-            index_labels = [
-                f"{self.words_set1[i]}:{self.dolgopolsky_transform(self.words_set1[i], transform_type=self.transform_type)}"
-                for i in self.row_indices]
-            column_labels = [f"Столбец {j + 1}" for j in range(self.sorted_matrix.shape[1])]
-            sorted_data = []
-            for i in range(self.sorted_matrix.shape[0]):
-                row_data = []
-                for j in range(self.sorted_matrix.shape[1]):
-                    row_data.append(f"{self.sorted_matrix[i, j]:.6f}")
-                sorted_data.append(row_data)
-            sorted_df = pd.DataFrame(sorted_data, index=index_labels, columns=column_labels)
-            sorted_df.to_excel(file_path, sheet_name="Отсортированная матрица")
+        file_path, _ = QFileDialog.getSaveFileName(
+            self, "Экспорт отсортированной матрицы в Excel", "", "Excel Files (*.xlsx)"
+        )
+        if not file_path:
+            return
+        progress = self.create_progress_dialog(
+            "Экспорт отсортированной матрицы", "Экспорт отсортированной матрицы в Excel..."
+        )
+        index_labels = [
+            f"{self.words_set1[i]}:{self.dolgopolsky_transform(self.words_set1[i], self.transform_type)}"
+            for i in self.row_indices
+        ]
+        column_labels = [f"Столбец {j + 1}" for j in range(self.sorted_matrix.shape[1])]
+        sorted_data = [
+            [f"{self.sorted_matrix[i, j]:.6f}" for j in range(self.sorted_matrix.shape[1])]
+            for i in range(self.sorted_matrix.shape[0])
+        ]
+        sorted_df = pd.DataFrame(sorted_data, index=index_labels, columns=column_labels)
+        sorted_df.to_excel(file_path, sheet_name="Отсортированная матрица")
         progress.setValue(100)
         progress.close()
 
     def export_dictionary_to_excel(self):
-        progress = self.create_progress_dialog("Экспорт словаря", "Экспорт словаря в Excel...")
         if self.last_matrix is None or self.sorted_matrix is None:
             self.matrix_area.setText("Нет данных для экспорта словаря. Пожалуйста, обработайте слова.")
             return
-
         file_path, _ = QFileDialog.getSaveFileName(self, "Экспорт словаря в Excel", "", "Excel Files (*.xlsx)")
         if not file_path:
             return
-
+        progress = self.create_progress_dialog("Экспорт словаря", "Экспорт словаря в Excel...")
         top_n = 10
         rows = []
         for i in range(self.sorted_matrix.shape[0]):
-            main_word = self.words_set1[self.row_indices[i]]
-            row = [main_word]
+            row = [self.words_set1[self.row_indices[i]]]
             num_entries = min(top_n, self.sorted_matrix.shape[1])
             for j in range(num_entries):
-                word_b_index = self.sorted_indices[i, j]
-                match_word = self.words_set2[word_b_index]
+                match_word = self.words_set2[self.sorted_indices[i, j]]
                 value = self.sorted_matrix[i, j]
                 row.extend([match_word, f"{value:.2f}"])
             rows.append(row)
@@ -1093,115 +925,111 @@ class WordProcessingApp(QWidget):
         for j in range(1, top_n + 1):
             columns.extend([f"Слово{j}", f"Значение{j}"])
 
-        dict_df = pd.DataFrame(rows, columns=columns)
-        dict_df.to_excel(file_path, sheet_name="Словарь", index=False)
+        pd.DataFrame(rows, columns=columns).to_excel(file_path, sheet_name="Словарь", index=False)
         progress.setValue(100)
         progress.close()
 
     def export_to_word(self):
-        progress = self.create_progress_dialog("Экспорт в Word", "Экспорт в Word...")
-        if self.transform_type == 3:
+        if self.transform_type == TransformModel.FIRST_TWO_CONSONANTS:
             if not self.d3_metrics:
                 return
             file_path, _ = QFileDialog.getSaveFileName(self, "Экспорт в Word", "", "Word Files (*.docx)")
             if not file_path:
                 return
+            progress = self.create_progress_dialog("Экспорт в Word", "Экспорт в Word...")
             doc = Document()
             doc.add_heading('Результаты D₃', level=1)
             doc.add_paragraph(f"Метрика S: {self.d3_metrics['S']:.4f}")
             doc.add_paragraph(f"Совпадающие пары (M): {self.d3_metrics['M']}")
             doc.add_paragraph(f"Общее количество пар (N): {self.d3_metrics['N']}")
             doc.save(file_path)
-        else:
-            if self.last_matrix is None:
-                self.matrix_area.setText("Нет данных для экспорта. Пожалуйста, обработайте слова.")
-                return
+            progress.setValue(100)
+            progress.close()
+            return
 
-            file_path, _ = QFileDialog.getSaveFileName(self, "Экспорт в Word", "", "Word Files (*.docx)")
-            if not file_path:
-                return
+        if self.last_matrix is None:
+            self.matrix_area.setText("Нет данных для экспорта. Пожалуйста, обработайте слова.")
+            return
+        file_path, _ = QFileDialog.getSaveFileName(self, "Экспорт в Word", "", "Word Files (*.docx)")
+        if not file_path:
+            return
 
-            doc = Document()
-            doc.add_heading('Статистика сравнения слов', level=1)
+        progress = self.create_progress_dialog("Экспорт в Word", "Экспорт в Word...")
+        doc = Document()
+        doc.add_heading('Статистика сравнения слов', level=1)
+        doc.add_paragraph(f"Выбранная метрика: {self.metric_combo.currentText()}")
 
-            metric_name = self.metric_combo.currentText()
-            doc.add_paragraph(f"Выбранная метрика: {metric_name}")
+        avg_value = np.mean(self.last_matrix)
+        row_vals = np.max(self.last_matrix, axis=1) if is_similarity_metric(self.metric_type) else np.min(self.last_matrix, axis=1)
+        col_vals = np.max(self.last_matrix, axis=0) if is_similarity_metric(self.metric_type) else np.min(self.last_matrix, axis=0)
+        avg_row = np.mean(row_vals)
+        avg_col = np.mean(col_vals)
+        var_matrix = np.var(self.last_matrix)
+        var_row = np.var(row_vals)
+        var_col = np.var(col_vals)
+        avg_col_sorted = np.mean(self.sorted_matrix, axis=0)
 
-            avg_value = np.mean(self.last_matrix)
-            row_vals = np.max(self.last_matrix, axis=1) if self.metric_type < 3 else np.min(self.last_matrix, axis=1)
-            col_vals = np.max(self.last_matrix, axis=0) if self.metric_type < 3 else np.min(self.last_matrix, axis=0)
-            avg_row = np.mean(row_vals)
-            avg_col = np.mean(col_vals)
-            var_matrix = np.var(self.last_matrix)
-            var_row = np.var(row_vals)
-            var_col = np.var(col_vals)
-            avg_col_sorted = np.mean(self.sorted_matrix, axis=0)
+        doc.add_heading('Основная статистика', level=1)
+        stats_table = doc.add_table(rows=1, cols=2)
+        stats_table.style = 'Table Grid'
+        hdr_cells = stats_table.rows[0].cells
+        hdr_cells[0].text = 'Параметр'
+        hdr_cells[1].text = 'Значение'
 
-            doc.add_heading('Основная статистика', level=1)
-            stats_table = doc.add_table(rows=1, cols=2)
-            stats_table.style = 'Table Grid'
-            hdr_cells = stats_table.rows[0].cells
-            hdr_cells[0].text = 'Параметр'
-            hdr_cells[1].text = 'Значение'
+        for param, value in [
+            ("Среднее по всему полю", f"{avg_value:.6f}"),
+            ("Среднее по строкам", f"{avg_row:.6f}"),
+            ("Среднее по столбцам", f"{avg_col:.6f}"),
+            ("Дисперсия матрицы", f"{var_matrix:.6f}"),
+            ("Дисперсия по строкам", f"{var_row:.6f}"),
+            ("Дисперсия по столбцам", f"{var_col:.6f}")
+        ]:
+            row_cells = stats_table.add_row().cells
+            row_cells[0].text = param
+            row_cells[1].text = value
 
-            stats_data = [
-                ("Среднее по всему полю", f"{avg_value:.6f}"),
-                ("Среднее по строкам", f"{avg_row:.6f}"),
-                ("Среднее по столбцам", f"{avg_col:.6f}"),
-                ("Дисперсия матрицы", f"{var_matrix:.6f}"),
-                ("Дисперсия по строкам", f"{var_row:.6f}"),
-                ("Дисперсия по столбцам", f"{var_col:.6f}")
-            ]
+        doc.add_heading('Значения по строкам', level=2)
+        row_table = doc.add_table(rows=1, cols=2)
+        row_table.style = 'Table Grid'
+        hdr_cells = row_table.rows[0].cells
+        hdr_cells[0].text = 'Строка'
+        hdr_cells[1].text = 'Значение'
+        for i, val in enumerate(row_vals):
+            row_cells = row_table.add_row().cells
+            row_cells[0].text = str(i + 1)
+            row_cells[1].text = f"{val:.2f}"
 
-            for param, value in stats_data:
-                row_cells = stats_table.add_row().cells
-                row_cells[0].text = param
-                row_cells[1].text = value
+        doc.add_heading('Значения по столбцам', level=2)
+        col_table = doc.add_table(rows=1, cols=2)
+        col_table.style = 'Table Grid'
+        hdr_cells = col_table.rows[0].cells
+        hdr_cells[0].text = 'Столбец'
+        hdr_cells[1].text = 'Значение'
+        for i, val in enumerate(col_vals):
+            row_cells = col_table.add_row().cells
+            row_cells[0].text = str(i + 1)
+            row_cells[1].text = f"{val:.2f}"
 
-            doc.add_heading('Значения по строкам', level=2)
-            row_table = doc.add_table(rows=1, cols=2)
-            row_table.style = 'Table Grid'
-            hdr_cells = row_table.rows[0].cells
-            hdr_cells[0].text = 'Строка'
-            hdr_cells[1].text = 'Значение'
-            for i, val in enumerate(row_vals):
-                row_cells = row_table.add_row().cells
-                row_cells[0].text = str(i + 1)
-                row_cells[1].text = f"{val:.2f}"
+        doc.add_heading('Средние по столбцам (отсортированная матрица)', level=2)
+        avg_cols_table = doc.add_table(rows=1, cols=2)
+        avg_cols_table.style = 'Table Grid'
+        hdr_cells = avg_cols_table.rows[0].cells
+        hdr_cells[0].text = 'Столбец'
+        hdr_cells[1].text = 'Среднее значение'
+        for i, val in enumerate(avg_col_sorted):
+            row_cells = avg_cols_table.add_row().cells
+            row_cells[0].text = str(i + 1)
+            row_cells[1].text = f"{val:.2f}"
 
-            doc.add_heading('Значения по столбцам', level=2)
-            col_table = doc.add_table(rows=1, cols=2)
-            col_table.style = 'Table Grid'
-            hdr_cells = col_table.rows[0].cells
-            hdr_cells[0].text = 'Столбец'
-            hdr_cells[1].text = 'Значение'
-            for i, val in enumerate(col_vals):
-                row_cells = col_table.add_row().cells
-                row_cells[0].text = str(i + 1)
-                row_cells[1].text = f"{val:.2f}"
-
-            doc.add_heading('Средние по столбцам (отсортированная матрица)', level=2)
-            avg_cols_table = doc.add_table(rows=1, cols=2)
-            avg_cols_table.style = 'Table Grid'
-            hdr_cells = avg_cols_table.rows[0].cells
-            hdr_cells[0].text = 'Столбец'
-            hdr_cells[1].text = 'Среднее значение'
-            for i, val in enumerate(avg_col_sorted):
-                row_cells = avg_cols_table.add_row().cells
-                row_cells[0].text = str(i + 1)
-                row_cells[1].text = f"{val:.2f}"
-
-            doc.save(file_path)
-
+        doc.save(file_path)
         progress.setValue(100)
         progress.close()
 
     def plot_averages_graph(self):
-        progress = self.create_progress_dialog("Построение графика", "Построение графика...")
         if self.sorted_matrix is None:
             self.matrix_area.setText("Нет данных для построения графика. Пожалуйста, обработайте слова.")
-            progress.close()
             return
+        progress = self.create_progress_dialog("Построение графика", "Построение графика...")
         col_means = np.mean(self.sorted_matrix, axis=0)
         plt.figure(figsize=(10, 6))
         plt.plot(range(1, len(col_means) + 1), col_means, marker="o")
@@ -1219,24 +1047,30 @@ class WordProcessingApp(QWidget):
             return
 
         total_rows = self.last_matrix.shape[0]
-        max_N = min(2500, total_rows)
-        N_values = list(range(max_N, 49, -50))
+        if total_rows == 0:
+            self.matrix_area.setText("Нет данных для построения графика. Пожалуйста, обработайте слова.")
+            return
+
+        max_n = min(2500, total_rows)
+        if max_n <= 50:
+            n_values = list(range(1, max_n + 1))
+        else:
+            n_values = list(range(50, max_n + 1, 50))
+            if n_values[-1] != max_n:
+                n_values.append(max_n)
 
         avg_field_list = []
         avg_row_stat_list = []
 
-        for N in N_values:
-            matrix_subset = self.last_matrix[:N, :]
-            avg_field = np.mean(matrix_subset)
-            row_vals = np.max(matrix_subset, axis=1) if self.metric_type < 3 else np.min(matrix_subset, axis=1)
-            avg_row_stat = np.mean(row_vals)
-
-            avg_field_list.append(avg_field)
-            avg_row_stat_list.append(avg_row_stat)
+        for n in n_values:
+            matrix_subset = self.last_matrix[:n, :]
+            avg_field_list.append(np.mean(matrix_subset))
+            row_vals = np.max(matrix_subset, axis=1) if is_similarity_metric(self.metric_type) else np.min(matrix_subset, axis=1)
+            avg_row_stat_list.append(np.mean(row_vals))
 
         plt.figure(figsize=(10, 6))
-        plt.plot(N_values, avg_field_list, marker="o", label="Среднее по всему полю")
-        plt.plot(N_values, avg_row_stat_list, marker="o", linestyle="--", label="Среднее по строкам")
+        plt.plot(n_values, avg_field_list, marker="o", label="Среднее по всему полю")
+        plt.plot(n_values, avg_row_stat_list, marker="o", linestyle="--", label="Среднее по строкам")
         plt.xlabel("Размер словаря N")
         plt.ylabel("Значение")
         plt.title("Зависимость средних значений от размера словаря")
@@ -1244,151 +1078,124 @@ class WordProcessingApp(QWidget):
         plt.legend()
         plt.show()
 
-    def compute_lcs_metric(self, word1, word2):
-        start1, start2, lcs_len = self.longest_common_substring_info(word1, word2)
-        prefix1 = word1[:start1]
-        prefix2 = word2[:start2]
-        cp = self.longest_common_prefix(prefix1, prefix2)
-        suffix1 = word1[start1 + lcs_len:]
-        suffix2 = word2[start2 + lcs_len:]
-        cs = self.longest_common_prefix(suffix1, suffix2)
-        if (start1 == 0 and start2 + lcs_len == len(word2)) or (start2 == 0 and start1 + lcs_len == len(word1)):
-            additional_common = 0
-        elif start1 == 0 or start2 == 0:
-            additional_common = cs
-        elif start1 + lcs_len == len(word1) or start2 + lcs_len == len(word2):
-            additional_common = cp
-        else:
-            additional_common = cp + cs
-        common_total = lcs_len + additional_common
-        coef = 2 * common_total / (len(word1) + len(word2)) if (len(word1) + len(word2)) > 0 else 0
-        return coef, lcs_len
-
-    def compute_lev_metric(self, word1, word2):
-        dist = self.levenshtein_distance(word1, word2)
-        max_len = max(len(word1), len(word2))
-        coef = 1 - (dist / max_len) if max_len > 0 else 1
-        return coef, dist
-
     def export_complex_dictionary_to_excel(self):
         if not self.words_set1 or not self.words_set2:
             self.dictionary_area.setText("Нет данных для экспорта комплексного словаря.")
             return
 
+        file_path, _ = QFileDialog.getSaveFileName(
+            self, "Экспорт комплексного словаря в Excel", "", "Excel Files (*.xlsx)"
+        )
+        if not file_path:
+            return
+
         progress = self.create_progress_dialog("Экспорт комплексного словаря", "Вычисление комплексного словаря...")
         primary_metric = self.metric_type
-
         complex_dict = []
         top_n = 10
-        for wordA in self.words_set1:
-            transformedA = self.dolgopolsky_transform(wordA, self.transform_type)
+
+        transformed_b_list = [
+            (word_b, self.dolgopolsky_transform(word_b, self.transform_type))
+            for word_b in self.words_set2
+        ]
+
+        for word_a in self.words_set1:
+            transformed_a = self.dolgopolsky_transform(word_a, self.transform_type)
             candidates = []
-            for wordB in self.words_set2:
-                transformedB = self.dolgopolsky_transform(wordB, self.transform_type)
-                ro_coef = self.ratcliff_similarity(transformedA, transformedB)
-                lcs_coef, _ = self.compute_lcs_metric(transformedA, transformedB)
-                _, lev_dist = self.compute_lev_metric(transformedA, transformedB)
-                # Для новых метрик используем напрямую расстояния
-                man_dist = np.sum(abs(self.letter_frequency_vector(wordA) - self.letter_frequency_vector(wordB)))
-                euc_dist = np.linalg.norm(self.letter_frequency_vector(wordA) - self.letter_frequency_vector(wordB))
-                if np.linalg.norm(self.letter_frequency_vector(wordA)) == 0 or np.linalg.norm(
-                        self.letter_frequency_vector(wordB)) == 0:
-                    cos_dist = 1.0
-                else:
-                    cos_dist = 1 - (np.dot(self.letter_frequency_vector(wordA), self.letter_frequency_vector(wordB)) /
-                                    (np.linalg.norm(self.letter_frequency_vector(wordA)) * np.linalg.norm(
-                                        self.letter_frequency_vector(wordB))))
-                if primary_metric == 0:
-                    primary_val = ro_coef
-                elif primary_metric == 1:
-                    primary_val = lcs_coef
-                elif primary_metric == 2:
-                    primary_val = lev_dist
-                elif primary_metric == 3:
-                    primary_val = man_dist
-                elif primary_metric == 4:
-                    primary_val = euc_dist
-                else:
-                    primary_val = cos_dist
-                candidates.append((wordB, ro_coef, lcs_coef, lev_dist, man_dist, euc_dist, cos_dist, primary_val))
-            if primary_metric == 2:
-                candidates_sorted = sorted(candidates, key=lambda x: x[7])  # LEV: по возрастанию dist
-            elif primary_metric >= 3:
-                candidates_sorted = sorted(candidates, key=lambda x: x[7])  # новыие: по возрастанию dist
-            else:
-                candidates_sorted = sorted(candidates, key=lambda x: x[7], reverse=True)
+            for word_b, transformed_b in transformed_b_list:
+                ro_coef, _ = compute_similarity_metrics(transformed_a, transformed_b, 0, self.russian_alphabet)
+                lcs_coef, _ = compute_similarity_metrics(transformed_a, transformed_b, 1, self.russian_alphabet)
+                _, lev_dist = compute_similarity_metrics(transformed_a, transformed_b, 2, self.russian_alphabet)
+                man_dist, _ = compute_similarity_metrics(word_a, word_b, 3, self.russian_alphabet)
+                euc_dist, _ = compute_similarity_metrics(word_a, word_b, 4, self.russian_alphabet)
+                cos_dist, _ = compute_similarity_metrics(word_a, word_b, 5, self.russian_alphabet)
+
+                metric_map = {
+                    0: ro_coef,
+                    1: lcs_coef,
+                    2: lev_dist,
+                    3: man_dist,
+                    4: euc_dist,
+                    5: cos_dist
+                }
+                primary_val = metric_map.get(primary_metric, 0.0)
+                candidates.append((word_b, ro_coef, lcs_coef, lev_dist, man_dist, euc_dist, cos_dist, primary_val))
+
+            reverse_sort = primary_metric < 2
+            candidates_sorted = sorted(candidates, key=lambda x: x[7], reverse=reverse_sort)
             for cand in candidates_sorted[:top_n]:
-                row = {"Слово A": wordA, "Слово B": cand[0]}
-                row["RO"] = cand[1]
-                row["LCS"] = cand[2]
-                row["LEV"] = cand[3]
-                row["MAN"] = cand[4]
-                row["EUC"] = cand[5]
-                row["COS"] = cand[6]
-                complex_dict.append(row)
+                complex_dict.append({
+                    "Слово A": word_a,
+                    "Слово B": cand[0],
+                    "RO": cand[1],
+                    "LCS": cand[2],
+                    "LEV": cand[3],
+                    "MAN": cand[4],
+                    "EUC": cand[5],
+                    "COS": cand[6]
+                })
 
         columns = ["Слово A", "Слово B", "RO", "LCS", "LEV", "MAN", "EUC", "COS"]
-
         df = pd.DataFrame(complex_dict, columns=columns)
 
-        file_path, _ = QFileDialog.getSaveFileName(self, "Экспорт комплексного словаря в Excel", "",
-                                                   "Excel Files (*.xlsx)")
-        if file_path:
-            with pd.ExcelWriter(file_path) as writer:
-                df.to_excel(writer, sheet_name="Комплексный словарь", index=False)
-                params = pd.DataFrame({
-                    "Параметр": ["Модель Долгопольского", "Метрика сравнения"],
-                    "Значение": [self.model_descriptions[self.transform_type], self.metric_combo.currentText()]
-                })
-                params.to_excel(writer, sheet_name="Параметры", index=False)
+        with pd.ExcelWriter(file_path) as writer:
+            df.to_excel(writer, sheet_name="Комплексный словарь", index=False)
+            params = pd.DataFrame({
+                "Параметр": ["Модель Долгопольского", "Метрика сравнения"],
+                "Значение": [self.model_descriptions[self.transform_type], self.metric_combo.currentText()]
+            })
+            params.to_excel(writer, sheet_name="Параметры", index=False)
+
         progress.setValue(100)
         progress.close()
 
     def run_replacement_test(self):
         try:
-            N = int(self.n_input.text())
+            step_n = int(self.n_input.text())
+            if step_n <= 0:
+                raise ValueError
         except ValueError:
-            self.matrix_area.setText("Ошибка: введите целое число для шага.")
+            self.matrix_area.setText("Ошибка: введите положительное целое число для шага.")
             return
 
         if not self.words_set1 or not self.words_set2:
             self.matrix_area.setText("Загрузите оба списка перед запуском.")
             return
 
-        origA = self.words_set1.copy()
-        origB = self.words_set2.copy()
-        self.original_set1 = origA
-        self.original_set2 = origB
+        orig_a = self.words_set1.copy()
+        orig_b = self.words_set2.copy()
+        self.original_set1 = orig_a
+        self.original_set2 = orig_b
         self.history_metrics = []
         self.history_max = []
 
-        max_repl = min(len(origA), len(origB))
-        repl_counts = list(range(0, max_repl + 1, N))
-        if repl_counts[-1] != max_repl:
+        max_repl = min(len(orig_a), len(orig_b))
+        repl_counts = list(range(0, max_repl + 1, step_n))
+        if not repl_counts or repl_counts[-1] != max_repl:
             repl_counts.append(max_repl)
         self.repl_counts = repl_counts
 
-        progress = QProgressDialog("Вычисление…", None, 0, len(repl_counts) - 1, self)
+        progress = QProgressDialog("Вычисление…", None, 0, max(len(repl_counts) - 1, 1), self)
         progress.setWindowTitle("Замещение")
         progress.setWindowModality(Qt.WindowModal)
         progress.setValue(0)
         progress.show()
 
         for idx, repl in enumerate(repl_counts):
-            A = origA.copy()
-            B = origB.copy()
-            B[:repl] = A[:repl]
+            list_a = orig_a.copy()
+            list_b = orig_b.copy()
+            list_b[:repl] = list_a[:repl]
 
-            transA = [self.dolgopolsky_transform(w, self.transform_type) for w in A]
-            transB = [self.dolgopolsky_transform(w, self.transform_type) for w in B]
-            mat = self.create_similarity_matrix(transA, transB)
+            trans_a = [self.dolgopolsky_transform(w, self.transform_type) for w in list_a]
+            trans_b = [self.dolgopolsky_transform(w, self.transform_type) for w in list_b]
+            mat = self.create_similarity_matrix(trans_a, trans_b)
 
-            avg_val = np.mean(mat) if mat.size else 0.0
+            avg_val = float(np.mean(mat)) if mat.size else 0.0
             self.history_metrics.append(avg_val)
 
             if mat.size:
-                row_vals = np.max(mat, axis=1) if self.metric_type < 3 else np.min(mat, axis=1)
-                avg_stat = np.mean(row_vals)
+                row_vals = np.max(mat, axis=1) if is_similarity_metric(self.metric_type) else np.min(mat, axis=1)
+                avg_stat = float(np.mean(row_vals))
             else:
                 avg_stat = 0.0
             self.history_max.append(avg_stat)
@@ -1397,8 +1204,7 @@ class WordProcessingApp(QWidget):
             QApplication.processEvents()
 
         progress.close()
-
-        self.words_set1, self.words_set2 = origA, origB
+        self.words_set1, self.words_set2 = orig_a, orig_b
         self.update_interface()
 
     def update_interface(self):
@@ -1406,29 +1212,30 @@ class WordProcessingApp(QWidget):
         self.words_area2.setText("\n".join(f"{i + 1}. {w}" for i, w in enumerate(self.words_set2)))
 
     def plot_replacement_history(self):
-        if not hasattr(self, 'history_metrics') or not self.history_metrics:
+        if not self.history_metrics:
             self.matrix_area.setText("Нет данных для построения графика. Сначала выполните замещение.")
             return
 
-        repl_counts = getattr(self, 'repl_counts', None)
-        if not repl_counts:
+        if not self.repl_counts:
             self.matrix_area.setText("Ошибка: данные замещения не найдены.")
             return
 
         try:
             fig = plt.figure(figsize=(10, 6))
-
             plotted = False
+
             if self.chk_avg.isChecked() and self.history_metrics:
-                plt.plot(repl_counts, self.history_metrics,
-                         marker='o', linestyle='-', linewidth=2,
-                         label='Среднее по матрице')
+                plt.plot(
+                    self.repl_counts, self.history_metrics,
+                    marker='o', linestyle='-', linewidth=2, label='Среднее по матрице'
+                )
                 plotted = True
 
-            if self.chk_max.isChecked() and hasattr(self, 'history_max') and self.history_max:
-                plt.plot(repl_counts, self.history_max,
-                         marker='s', linestyle='--', linewidth=2,
-                         label='Среднее от максимумов')
+            if self.chk_max.isChecked() and self.history_max:
+                plt.plot(
+                    self.repl_counts, self.history_max,
+                    marker='s', linestyle='--', linewidth=2, label='Среднее от максимумов'
+                )
                 plotted = True
 
             if not plotted:
@@ -1441,7 +1248,6 @@ class WordProcessingApp(QWidget):
             plt.title("Зависимость метрик от количества замен", fontsize=14)
             plt.grid(True, alpha=0.3)
             plt.legend()
-
             plt.tight_layout()
             plt.draw()
             plt.show(block=False)
@@ -1455,13 +1261,12 @@ class WordProcessingApp(QWidget):
 
         except Exception as e:
             self.matrix_area.setText(f"Ошибка при построении графика замещения: {str(e)}")
-            print(f"Ошибка графика замещения: {e}")
-            import traceback
-            traceback.print_exc()
+            logger.exception("Ошибка при построении графика замещения")
 
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    app.setStyleSheet(APP_STYLESHEET)
     ex = WordProcessingApp()
     ex.show()
     sys.exit(app.exec_())

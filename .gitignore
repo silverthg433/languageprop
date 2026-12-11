@@ -2,7 +2,18 @@
 venv/
 verification_plots_20251022_035059/
 verification_plots_20251101_193508/
+verification_plots_*/
 *.xlsx
 *.spec
 build/
 dist/
+
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Packaging metadata
+*.egg-info/

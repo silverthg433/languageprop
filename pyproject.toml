@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "languageprop"
+version = "0.36.0"
+description = "Linguist Assistant: PyQt5 desktop tool for comparative and historical linguistics"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "PyQt5==5.15.11",
+    "PyQt5-Qt5==5.15.2",
+    "PyQt5-sip==12.15.0",
+    "numpy==2.5.5",
+    "pandas==3.1.1",
+    "openpyxl==3.1.5",
+    "matplotlib==3.11.2",
+    "python-docx==1.2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "mypy>=1.10",
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+packaging = [
+    "pyinstaller==6.11.1",
+]
+
+[tool.setuptools]
+py-modules = ["main", "constants", "dolgopolsky", "linguist_searcher", "verification_extension"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+extend-exclude = ["build", "dist", "venv", ".idea", "__pycache__"]
+
+[tool.ruff.lint]
+# Strictness is raised incrementally; start with correctness + import order.
+select = ["B", "C4", "E4", "E7", "E9", "F", "I", "SIM", "UP"]
+
+[tool.mypy]
+python_version = "3.13"
+files = ["constants.py", "dolgopolsky.py"]
+ignore_missing_imports = true
+warn_unused_configs = true
+check_untyped_defs = true
+disallow_untyped_defs = true

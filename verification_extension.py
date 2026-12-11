@@ -1,11 +1,15 @@
-from typing import List, Dict, Optional
-import random
+import contextlib
+import logging
 import os
-import io
-import math
+import random
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
+
+from constants import NOISE_TYPES, NoiseType, is_similarity_metric
+
+logger = logging.getLogger(__name__)
 
 try:
     from docx import Document
@@ -14,10 +18,19 @@ except Exception:
     Document = None
 
 try:
-    from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
-                                 QPushButton, QMessageBox, QFileDialog)
-    from PyQt5.QtWidgets import QApplication, QProgressDialog
     from PyQt5.QtCore import Qt
+    from PyQt5.QtWidgets import (
+        QApplication,
+        QFileDialog,
+        QHBoxLayout,
+        QLabel,
+        QLineEdit,
+        QMessageBox,
+        QProgressDialog,
+        QPushButton,
+        QVBoxLayout,
+        QWidget,
+    )
 except Exception:
     QWidget = object
     QApplication = None
@@ -31,7 +44,7 @@ class VerificationSuite:
         self.russian_alphabet += [c.upper() for c in self.russian_alphabet]
         self.phonetic_map = self._build_phonetic_map()
 
-    def _build_phonetic_map(self) -> Dict[str, List[str]]:
+    def _build_phonetic_map(self) -> dict[str, list[str]]:
         pm = {
             'в': ['ф'], 'ф': ['в'],
             'г': ['к'], 'к': ['г'],
@@ -47,97 +60,103 @@ class VerificationSuite:
             pm[k.upper()] = [x.upper() for x in pm[k]]
         return pm
 
-    def _distort_word(self, word: str, noise_type: str, level_percent: int) -> str:
+    def _distort_word(self, word: str, noise_type: str, level_percent: int, rng=None) -> str:
         if not word:
             return word
         lvl = max(0, min(100, int(level_percent)))
         letters = list(word)
+        rng = rng or random
 
-        rand_char = lambda: random.choice(self.russian_alphabet)
+        def rand_char():
+            return rng.choice(self.russian_alphabet)
 
-        if noise_type == 'substitute':
+        if noise_type == NoiseType.SUBSTITUTE:
             for i in range(len(letters)):
-                if random.randint(0, 99) < lvl:
+                if rng.randint(0, 99) < lvl:
                     letters[i] = rand_char()
 
-        elif noise_type == 'delete':
-            letters = [ch for ch in letters if random.randint(0, 99) >= lvl]
+        elif noise_type == NoiseType.DELETE:
+            letters = [ch for ch in letters if rng.randint(0, 99) >= lvl]
             if not letters:
                 letters = [word[0]]
 
-        elif noise_type == 'insert':
+        elif noise_type == NoiseType.INSERT:
             i = 0
             while i < len(letters):
-                if random.randint(0, 99) < lvl:
+                if rng.randint(0, 99) < lvl:
                     letters.insert(i, rand_char())
                     i += 1
                 i += 1
 
-        elif noise_type == 'transpose':
+        elif noise_type == NoiseType.TRANSPOSE:
             i = 0
             while i < len(letters) - 1:
-                if random.randint(0, 99) < lvl:
+                if rng.randint(0, 99) < lvl:
                     letters[i], letters[i + 1] = letters[i + 1], letters[i]
                     i += 2
                 else:
                     i += 1
 
-        elif noise_type == 'vowel_drop':
-            vowels = set(list('аеёиоуыэюяАЕЁИОУЫЭЮЯ'))
-            letters = [ch for ch in letters if (ch not in vowels) or random.randint(0, 99) >= lvl]
+        elif noise_type == NoiseType.VOWEL_DROP:
+            vowels = set('аеёиоуыэюяАЕЁИОУЫЭЮЯ')
+            letters = [ch for ch in letters if (ch not in vowels) or rng.randint(0, 99) >= lvl]
             if not letters:
                 letters = [word[0]]
 
-        elif noise_type == 'mixed':
+        elif noise_type == NoiseType.MIXED:
             # apply a cascade of smaller-level distortions
-            letters = list(self._distort_word(''.join(letters), 'substitute', min(100, lvl // 2)))
-            letters = list(self._distort_word(''.join(letters), 'delete', min(100, lvl // 3)))
-            letters = list(self._distort_word(''.join(letters), 'transpose', min(100, lvl // 4)))
+            letters = list(self._distort_word(''.join(letters), 'substitute', min(100, lvl // 2), rng))
+            letters = list(self._distort_word(''.join(letters), 'delete', min(100, lvl // 3), rng))
+            letters = list(self._distort_word(''.join(letters), 'transpose', min(100, lvl // 4), rng))
 
-        elif noise_type == 'phonetic_subs':
+        elif noise_type == NoiseType.PHONETIC_SUBS:
             # replace by phonetically similar letters with prob lvl%
             for i, ch in enumerate(letters):
-                if random.randint(0, 99) < lvl:
+                if rng.randint(0, 99) < lvl:
                     subs = self.phonetic_map.get(ch, None)
                     if subs:
-                        letters[i] = random.choice(subs)
+                        letters[i] = rng.choice(subs)
                     else:
-                        if random.randint(0, 99) < 10:
+                        if rng.randint(0, 99) < 10:
                             letters[i] = rand_char()
 
-        elif noise_type == 'ocr_like':
+        elif noise_type == NoiseType.OCR_LIKE:
             # common OCR confusions (coarse) with prob lvl%
             ocr_map = {
-                'о': 'о', '0': 'о', 'с': 'с', 'е': 'е', 'а': 'а', 'р': 'р',
-                'т': 'т', 'м': 'м', 'и': 'и', 'н': 'п'  # random examples — extend as needed
+                'о': '0', '0': 'о', 'с': 'е', 'е': 'с',
+                'а': 'о', 'в': 'ь', 'к': 'х', 'х': 'к',
+                'л': 'р', 'р': 'л', 'м': 'н', 'н': 'п',
+                'п': 'н', 'т': 'г', 'г': 'т', 'и': 'й',
+                'й': 'и', 'ш': 'щ', 'щ': 'ш', 'з': 'э',
             }
             for i, ch in enumerate(letters):
-                if random.randint(0, 99) < lvl:
-                    if ch.lower() in ocr_map:
-                        letters[i] = ocr_map[ch.lower()]
-                    else:
-                        letters[i] = rand_char()
+                if rng.randint(0, 99) < lvl:
+                    replacement = ocr_map.get(ch.lower())
+                    if replacement is None:
+                        replacement = rand_char()
+                    if ch.isupper():
+                        replacement = replacement.upper()
+                    letters[i] = replacement
 
         else:
             pass
 
         return ''.join(letters)
 
-    def _generate_distorted_list(self, base_list: List[str], noise_type: str, level_percent: int,
-                                 seed: Optional[int] = None) -> List[str]:
-        if seed is not None:
-            random.seed(seed)
-        distorted = [self._distort_word(w, noise_type, level_percent) for w in base_list]
+    def _generate_distorted_list(self, base_list: list[str], noise_type: str, level_percent: int,
+                                 seed: int | None = None) -> list[str]:
+        rng = random.Random(seed) if seed is not None else random
+        distorted = [self._distort_word(w, noise_type, level_percent, rng) for w in base_list]
         return distorted
 
-    def _compute_ranks_for_pairing(self, listA: List[str], listB: List[str]):
+    def _compute_ranks_for_pairing(self, listA: list[str], listB: list[str]):
         transA = [self.app.dolgopolsky_transform(w, self.app.transform_type) for w in listA]
         transB = [self.app.dolgopolsky_transform(w, self.app.transform_type) for w in listB]
         mat = self.app.create_similarity_matrix(transA, transB)
         N = mat.shape[0]
         ranks = np.zeros(N, dtype=int)
         scores = np.zeros(N, dtype=float)
-        higher_better = (self.app.metric_type < 3)
+        higher_better = is_similarity_metric(self.app.metric_type)
         for i in range(N):
             row = mat[i, :]
             order = np.argsort(-row) if higher_better else np.argsort(row)
@@ -147,21 +166,20 @@ class VerificationSuite:
         return ranks, scores
 
     def run_verification_suite(self,
-                               base_list: Optional[List[str]] = None,
-                               noise_types: Optional[List[str]] = None,
-                               levels: Optional[List[int]] = None,
+                               base_list: list[str] | None = None,
+                               noise_types: list[str] | None = None,
+                               levels: list[int] | None = None,
                                trials: int = 5,
-                               seed: Optional[int] = None,
+                               seed: int | None = None,
                                progress_callback=None):
         if base_list is None:
             try:
                 base_list = self.app.words_set1
             except Exception:
-                raise ValueError('No base_list provided and app has no words_set1')
+                raise ValueError('No base_list provided and app has no words_set1') from None
 
         if noise_types is None:
-            noise_types = ['substitute', 'delete', 'insert', 'transpose',
-                           'vowel_drop', 'mixed', 'phonetic_subs', 'ocr_like']
+            noise_types = list(NOISE_TYPES)
         if levels is None:
             levels = [0, 10, 20, 30, 40, 50]
 
@@ -209,17 +227,20 @@ class VerificationSuite:
                     'MRR': float(np.mean(aggr['mrr'])),
                     'AvgRank': float(np.mean(aggr['avgrank'])),
                     'AvgScore': float(np.mean(aggr['avgscore'])),
-                    'examples': [(orig, dist) for orig, dist in zip(base_list, (sample_B_for_level or []))]
+                    'examples': [
+                        (orig, dist)
+                        for orig, dist in zip(base_list, (sample_B_for_level or []), strict=False)
+                    ]
                 }
         return results
 
-    def export_results_to_excel(self, results: Dict, filename: str):
+    def export_results_to_excel(self, results: dict, filename: str):
         os.makedirs(os.path.dirname(filename) or '.', exist_ok=True)
 
         with pd.ExcelWriter(filename, engine='openpyxl') as writer:
             for noise, table in results.items():
                 rows = []
-                for lvl in sorted(k for k in table.keys() if isinstance(k, (int, float))):
+                for lvl in sorted(k for k in table if isinstance(k, (int, float))):
                     r = table[lvl]
                     rows.append({'Level': lvl,
                                  'Top1': r['Top1'], 'Top5': r['Top5'], 'Top10': r['Top10'],
@@ -232,7 +253,7 @@ class VerificationSuite:
                                                 'AvgRank': None, 'AvgScore': None}])
                 df_metrics.to_excel(writer, sheet_name=safe_metrics_name, index=False)
                 ex_rows = []
-                for lvl in sorted(k for k in table.keys() if isinstance(k, (int, float))):
+                for lvl in sorted(k for k in table if isinstance(k, (int, float))):
                     ex_list = table[lvl].get('examples', [])
                     for idx, (orig, dist) in enumerate(ex_list, start=1):
                         ex_rows.append({'Level': lvl, 'Index': idx, 'Orig': orig, 'Distorted': dist})
@@ -245,15 +266,15 @@ class VerificationSuite:
 
         return filename
 
-    def _save_plots(self, results: Dict, out_dir: str = '.') -> List[str]:
+    def _save_plots(self, results: dict, out_dir: str = '.') -> list[str]:
         os.makedirs(out_dir, exist_ok=True)
         pngs = []
         for noise, table in results.items():
-            levels_sorted = sorted(k for k in table.keys() if isinstance(k, (int, float)))
+            levels_sorted = sorted(k for k in table if isinstance(k, (int, float)))
             if not levels_sorted:
                 continue
-            mrrs = [table[l]['MRR'] for l in levels_sorted]
-            top1s = [table[l]['Top1'] for l in levels_sorted]
+            mrrs = [table[lvl]['MRR'] for lvl in levels_sorted]
+            top1s = [table[lvl]['Top1'] for lvl in levels_sorted]
 
             plt.figure(figsize=(7, 3.5))
             plt.plot(levels_sorted, top1s, marker='o', label='Top-1')
@@ -272,7 +293,7 @@ class VerificationSuite:
             pngs.append(fname)
         return pngs
 
-    def export_results_to_word(self, results: Dict, filename: str, include_plots: bool = True):
+    def export_results_to_word(self, results: dict, filename: str, include_plots: bool = True):
         if Document is None:
             raise RuntimeError('python-docx not installed (pip install python-docx)')
         doc = Document()
@@ -284,12 +305,12 @@ class VerificationSuite:
             rows = sorted((k, v) for k, v in table.items() if isinstance(k, (int, float)))
             t = doc.add_table(rows=1, cols=7)
             hdr = t.rows[0].cells
-            hdr[0].text = 'Level';
-            hdr[1].text = 'Top1';
-            hdr[2].text = 'Top5';
-            hdr[3].text = 'Top10';
-            hdr[4].text = 'MRR';
-            hdr[5].text = 'AvgRank';
+            hdr[0].text = 'Level'
+            hdr[1].text = 'Top1'
+            hdr[2].text = 'Top5'
+            hdr[3].text = 'Top10'
+            hdr[4].text = 'MRR'
+            hdr[5].text = 'AvgRank'
             hdr[6].text = 'AvgScore'
             for lvl, vals in rows:
                 row_cells = t.add_row().cells
@@ -310,8 +331,8 @@ class VerificationSuite:
                 max_rows = min(len(ex), 1000)
                 t_ex = doc.add_table(rows=1, cols=3)
                 hdr = t_ex.rows[0].cells
-                hdr[0].text = 'Index';
-                hdr[1].text = 'Orig';
+                hdr[0].text = 'Index'
+                hdr[1].text = 'Orig'
                 hdr[2].text = 'Distorted'
                 for i, (orig, dist) in enumerate(ex[:max_rows], start=1):
                     rc = t_ex.add_row().cells
@@ -324,10 +345,8 @@ class VerificationSuite:
             doc.add_page_break()
             doc.add_heading('Plots', level=1)
             for p in pngs:
-                try:
+                with contextlib.suppress(Exception):
                     doc.add_picture(p, width=Inches(6))
-                except Exception:
-                    pass
         doc.save(filename)
         return filename
 
@@ -430,13 +449,9 @@ class VerificationSuite:
             QMessageBox.information(None, 'Готово', 'Верификация завершена успешно.')
 
         except Exception as e:
-            import traceback, sys
-            tb = traceback.format_exc()
-            print(tb, file=sys.stderr)
-            try:
-                QMessageBox.critical(None, 'Ошибка при верификации', str(e) + '\n\nПодробности в консоли.')
-            except Exception:
-                pass
+            logger.exception("Верификация завершилась ошибкой")
+            with contextlib.suppress(Exception):
+                QMessageBox.critical(None, 'Ошибка при верификации', str(e) + '\n\nПодробности в логе.')
 
     def _on_export_xlsx(self):
         if self._last_results is None:
