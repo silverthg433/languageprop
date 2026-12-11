@@ -43,6 +43,8 @@ class MatrixStatistics:
     var_row: float
     var_col: float
     avg_col_sorted: np.ndarray
+    row_values: np.ndarray
+    col_values: np.ndarray
 
 
 def build_similarity_matrices(
@@ -112,6 +114,8 @@ def compute_matrix_statistics(
         var_row=float(np.var(row_vals)),
         var_col=float(np.var(col_vals)),
         avg_col_sorted=np.mean(sorted_matrix, axis=0),
+        row_values=row_vals,
+        col_values=col_vals,
     )
 
 

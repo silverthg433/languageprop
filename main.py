@@ -7,7 +7,6 @@ import sys
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from docx import Document
 from openpyxl import load_workbook
 from openpyxl.drawing.image import Image as XLImage
 from PyQt5.QtCore import Qt
@@ -38,6 +37,15 @@ from dolgopolsky import (
     compute_similarity_metrics,
 )
 from dolgopolsky import transform as dolgopolsky_transform
+from io_utils import (
+    export_d3_report_to_word,
+    export_matrix_report_to_word,
+    read_word_list_file,
+    write_complex_dictionary_excel,
+    write_d3_excel,
+    write_dictionary_excel,
+    write_matrix_excel,
+)
 from linguist_searcher import BatchSearcherDialog
 from matrix_analysis import (
     build_dictionary,
@@ -87,17 +95,6 @@ QTextEdit, QLineEdit, QComboBox {
     background-color: #ffffff;
 }
 """
-
-
-def _read_word_list_file(file_path: str):
-    if file_path.endswith('.xlsx'):
-        df = pd.read_excel(file_path, header=None)
-        return df[0].dropna().tolist()
-    try:
-        df = pd.read_csv(file_path, header=None, encoding='utf-8')
-    except UnicodeDecodeError:
-        df = pd.read_csv(file_path, header=None, encoding='cp1251')
-    return df[0].dropna().tolist()
 
 
 class ToponymDialog(QDialog):
@@ -645,7 +642,7 @@ class WordProcessingApp(QWidget):
             return
         try:
             progress = self.create_progress_dialog("Загрузка списка A", "Начало загрузки списка A...")
-            self.words_set1 = _read_word_list_file(file_path)
+            self.words_set1 = read_word_list_file(file_path)
             numbered_words = [f"{i + 1}. {word}" for i, word in enumerate(self.words_set1)]
             self.words_area1.setText("\n".join(numbered_words))
             progress.setValue(100)
@@ -662,7 +659,7 @@ class WordProcessingApp(QWidget):
             return
         try:
             progress = self.create_progress_dialog("Загрузка списка B", "Начало загрузки списка B...")
-            self.words_set2 = _read_word_list_file(file_path)
+            self.words_set2 = read_word_list_file(file_path)
             numbered_words = [f"{i + 1}. {word}" for i, word in enumerate(self.words_set2)]
             self.words_area2.setText("\n".join(numbered_words))
             progress.setValue(100)
@@ -806,12 +803,7 @@ class WordProcessingApp(QWidget):
             if not file_path:
                 return
             progress = self.create_progress_dialog("Экспорт в Excel", "Экспорт в Excel...")
-            df = pd.DataFrame({
-                "Метрика S": [self.d3_metrics['S']],
-                "Совпадающие пары (M)": [self.d3_metrics['M']],
-                "Общее количество пар (N)": [self.d3_metrics['N']]
-            })
-            df.to_excel(file_path, index=False)
+            write_d3_excel(file_path, self.d3_metrics)
             progress.setValue(100)
             progress.close()
             return
@@ -825,12 +817,9 @@ class WordProcessingApp(QWidget):
         progress = self.create_progress_dialog("Экспорт в Excel", "Экспорт в Excel...")
         index_labels = [f"{word}:{self.dolgopolsky_transform(word, self.transform_type)}" for word in self.words_set1]
         column_labels = [f"{word}:{self.dolgopolsky_transform(word, self.transform_type)}" for word in self.words_set2]
-        matrix_data = [
-            [f"{self.last_matrix[i, j]:.6f}" for j in range(self.last_matrix.shape[1])]
-            for i in range(self.last_matrix.shape[0])
-        ]
-        df = pd.DataFrame(matrix_data, index=index_labels, columns=column_labels)
-        df.to_excel(file_path, sheet_name="Матрица")
+        write_matrix_excel(
+            file_path, self.last_matrix, index_labels, column_labels, sheet_name="Матрица"
+        )
         progress.setValue(100)
         progress.close()
 
@@ -851,12 +840,13 @@ class WordProcessingApp(QWidget):
             for i in self.row_indices
         ]
         column_labels = [f"Столбец {j + 1}" for j in range(self.sorted_matrix.shape[1])]
-        sorted_data = [
-            [f"{self.sorted_matrix[i, j]:.6f}" for j in range(self.sorted_matrix.shape[1])]
-            for i in range(self.sorted_matrix.shape[0])
-        ]
-        sorted_df = pd.DataFrame(sorted_data, index=index_labels, columns=column_labels)
-        sorted_df.to_excel(file_path, sheet_name="Отсортированная матрица")
+        write_matrix_excel(
+            file_path,
+            self.sorted_matrix,
+            index_labels,
+            column_labels,
+            sheet_name="Отсортированная матрица",
+        )
         progress.setValue(100)
         progress.close()
 
@@ -868,22 +858,15 @@ class WordProcessingApp(QWidget):
         if not file_path:
             return
         progress = self.create_progress_dialog("Экспорт словаря", "Экспорт словаря в Excel...")
-        top_n = 10
-        rows = []
-        for i in range(self.sorted_matrix.shape[0]):
-            row = [self.words_set1[self.row_indices[i]]]
-            num_entries = min(top_n, self.sorted_matrix.shape[1])
-            for j in range(num_entries):
-                match_word = self.words_set2[self.sorted_indices[i, j]]
-                value = self.sorted_matrix[i, j]
-                row.extend([match_word, f"{value:.2f}"])
-            rows.append(row)
-
-        columns = ["Основное слово"]
-        for j in range(1, top_n + 1):
-            columns.extend([f"Слово{j}", f"Значение{j}"])
-
-        pd.DataFrame(rows, columns=columns).to_excel(file_path, sheet_name="Словарь", index=False)
+        write_dictionary_excel(
+            file_path,
+            self.words_set1,
+            self.words_set2,
+            self.sorted_matrix,
+            self.row_indices,
+            self.sorted_indices,
+            top_n=10,
+        )
         progress.setValue(100)
         progress.close()
 
@@ -895,12 +878,7 @@ class WordProcessingApp(QWidget):
             if not file_path:
                 return
             progress = self.create_progress_dialog("Экспорт в Word", "Экспорт в Word...")
-            doc = Document()
-            doc.add_heading('Результаты D₃', level=1)
-            doc.add_paragraph(f"Метрика S: {self.d3_metrics['S']:.4f}")
-            doc.add_paragraph(f"Совпадающие пары (M): {self.d3_metrics['M']}")
-            doc.add_paragraph(f"Общее количество пар (N): {self.d3_metrics['N']}")
-            doc.save(file_path)
+            export_d3_report_to_word(file_path, self.d3_metrics)
             progress.setValue(100)
             progress.close()
             return
@@ -913,73 +891,12 @@ class WordProcessingApp(QWidget):
             return
 
         progress = self.create_progress_dialog("Экспорт в Word", "Экспорт в Word...")
-        doc = Document()
-        doc.add_heading('Статистика сравнения слов', level=1)
-        doc.add_paragraph(f"Выбранная метрика: {self.metric_combo.currentText()}")
-
-        avg_value = np.mean(self.last_matrix)
-        row_vals = np.max(self.last_matrix, axis=1) if is_similarity_metric(self.metric_type) else np.min(self.last_matrix, axis=1)
-        col_vals = np.max(self.last_matrix, axis=0) if is_similarity_metric(self.metric_type) else np.min(self.last_matrix, axis=0)
-        avg_row = np.mean(row_vals)
-        avg_col = np.mean(col_vals)
-        var_matrix = np.var(self.last_matrix)
-        var_row = np.var(row_vals)
-        var_col = np.var(col_vals)
-        avg_col_sorted = np.mean(self.sorted_matrix, axis=0)
-
-        doc.add_heading('Основная статистика', level=1)
-        stats_table = doc.add_table(rows=1, cols=2)
-        stats_table.style = 'Table Grid'
-        hdr_cells = stats_table.rows[0].cells
-        hdr_cells[0].text = 'Параметр'
-        hdr_cells[1].text = 'Значение'
-
-        for param, value in [
-            ("Среднее по всему полю", f"{avg_value:.6f}"),
-            ("Среднее по строкам", f"{avg_row:.6f}"),
-            ("Среднее по столбцам", f"{avg_col:.6f}"),
-            ("Дисперсия матрицы", f"{var_matrix:.6f}"),
-            ("Дисперсия по строкам", f"{var_row:.6f}"),
-            ("Дисперсия по столбцам", f"{var_col:.6f}")
-        ]:
-            row_cells = stats_table.add_row().cells
-            row_cells[0].text = param
-            row_cells[1].text = value
-
-        doc.add_heading('Значения по строкам', level=2)
-        row_table = doc.add_table(rows=1, cols=2)
-        row_table.style = 'Table Grid'
-        hdr_cells = row_table.rows[0].cells
-        hdr_cells[0].text = 'Строка'
-        hdr_cells[1].text = 'Значение'
-        for i, val in enumerate(row_vals):
-            row_cells = row_table.add_row().cells
-            row_cells[0].text = str(i + 1)
-            row_cells[1].text = f"{val:.2f}"
-
-        doc.add_heading('Значения по столбцам', level=2)
-        col_table = doc.add_table(rows=1, cols=2)
-        col_table.style = 'Table Grid'
-        hdr_cells = col_table.rows[0].cells
-        hdr_cells[0].text = 'Столбец'
-        hdr_cells[1].text = 'Значение'
-        for i, val in enumerate(col_vals):
-            row_cells = col_table.add_row().cells
-            row_cells[0].text = str(i + 1)
-            row_cells[1].text = f"{val:.2f}"
-
-        doc.add_heading('Средние по столбцам (отсортированная матрица)', level=2)
-        avg_cols_table = doc.add_table(rows=1, cols=2)
-        avg_cols_table.style = 'Table Grid'
-        hdr_cells = avg_cols_table.rows[0].cells
-        hdr_cells[0].text = 'Столбец'
-        hdr_cells[1].text = 'Среднее значение'
-        for i, val in enumerate(avg_col_sorted):
-            row_cells = avg_cols_table.add_row().cells
-            row_cells[0].text = str(i + 1)
-            row_cells[1].text = f"{val:.2f}"
-
-        doc.save(file_path)
+        stats = compute_matrix_statistics(
+            self.last_matrix, self.sorted_matrix, is_similarity_metric(self.metric_type)
+        )
+        export_matrix_report_to_word(
+            file_path, self.metric_combo.currentText(), self.last_matrix, stats
+        )
         progress.setValue(100)
         progress.close()
 
@@ -1048,61 +965,18 @@ class WordProcessingApp(QWidget):
             return
 
         progress = self.create_progress_dialog("Экспорт комплексного словаря", "Вычисление комплексного словаря...")
-        primary_metric = self.metric_type
-        complex_dict = []
-        top_n = 10
-
-        transformed_b_list = [
-            (word_b, self.dolgopolsky_transform(word_b, self.transform_type))
-            for word_b in self.words_set2
-        ]
-
-        for word_a in self.words_set1:
-            transformed_a = self.dolgopolsky_transform(word_a, self.transform_type)
-            candidates = []
-            for word_b, transformed_b in transformed_b_list:
-                ro_coef, _ = compute_similarity_metrics(transformed_a, transformed_b, 0, self.russian_alphabet)
-                lcs_coef, _ = compute_similarity_metrics(transformed_a, transformed_b, 1, self.russian_alphabet)
-                _, lev_dist = compute_similarity_metrics(transformed_a, transformed_b, 2, self.russian_alphabet)
-                man_dist, _ = compute_similarity_metrics(word_a, word_b, 3, self.russian_alphabet)
-                euc_dist, _ = compute_similarity_metrics(word_a, word_b, 4, self.russian_alphabet)
-                cos_dist, _ = compute_similarity_metrics(word_a, word_b, 5, self.russian_alphabet)
-
-                metric_map = {
-                    0: ro_coef,
-                    1: lcs_coef,
-                    2: lev_dist,
-                    3: man_dist,
-                    4: euc_dist,
-                    5: cos_dist
-                }
-                primary_val = metric_map.get(primary_metric, 0.0)
-                candidates.append((word_b, ro_coef, lcs_coef, lev_dist, man_dist, euc_dist, cos_dist, primary_val))
-
-            reverse_sort = primary_metric < 2
-            candidates_sorted = sorted(candidates, key=lambda x: x[7], reverse=reverse_sort)
-            for cand in candidates_sorted[:top_n]:
-                complex_dict.append({
-                    "Слово A": word_a,
-                    "Слово B": cand[0],
-                    "RO": cand[1],
-                    "LCS": cand[2],
-                    "LEV": cand[3],
-                    "MAN": cand[4],
-                    "EUC": cand[5],
-                    "COS": cand[6]
-                })
-
-        columns = ["Слово A", "Слово B", "RO", "LCS", "LEV", "MAN", "EUC", "COS"]
-        df = pd.DataFrame(complex_dict, columns=columns)
-
-        with pd.ExcelWriter(file_path) as writer:
-            df.to_excel(writer, sheet_name="Комплексный словарь", index=False)
-            params = pd.DataFrame({
-                "Параметр": ["Модель Долгопольского", "Метрика сравнения"],
-                "Значение": [self.model_descriptions[self.transform_type], self.metric_combo.currentText()]
-            })
-            params.to_excel(writer, sheet_name="Параметры", index=False)
+        write_complex_dictionary_excel(
+            file_path,
+            self.words_set1,
+            self.words_set2,
+            self.dolgopolsky_transform,
+            self.transform_type,
+            self.metric_type,
+            self.model_descriptions[self.transform_type],
+            self.metric_combo.currentText(),
+            self.russian_alphabet,
+            top_n=10,
+        )
 
         progress.setValue(100)
         progress.close()

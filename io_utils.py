@@ -1,0 +1,326 @@
+"""Word-list loading and Excel/Word export helpers.
+
+Everything here is Qt-free so it can be tested headlessly; the GUI only picks
+file paths and shows progress dialogs.
+"""
+
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from dolgopolsky import RUSSIAN_ALPHABET, compute_similarity_metrics
+from matrix_analysis import MatrixStatistics
+
+try:
+    from docx import Document
+except Exception:
+    Document = None  # type: ignore[assignment]
+
+TransformFn = Callable[[str, int], str]
+
+
+def read_word_list_file(file_path: str) -> list[str]:
+    """Read the first column of an ``.xlsx`` or CSV/TXT word list.
+
+    CSV files are decoded as UTF-8 first and fall back to cp1251.
+    """
+
+    if file_path.lower().endswith(".xlsx"):
+        df = pd.read_excel(file_path, header=None)
+        return df[0].dropna().tolist()
+    try:
+        df = pd.read_csv(file_path, header=None, encoding="utf-8")
+    except UnicodeDecodeError:
+        df = pd.read_csv(file_path, header=None, encoding="cp1251")
+    return df[0].dropna().tolist()
+
+
+def build_matrix_dataframe(
+    matrix: np.ndarray,
+    index_labels: Sequence[str],
+    column_labels: Sequence[str],
+) -> pd.DataFrame:
+    """Format a numeric matrix as a six-decimal string table."""
+
+    matrix_data = [
+        [f"{matrix[i, j]:.6f}" for j in range(matrix.shape[1])]
+        for i in range(matrix.shape[0])
+    ]
+    return pd.DataFrame(matrix_data, index=index_labels, columns=column_labels)
+
+
+def build_dictionary_dataframe(
+    words_a: Sequence[str],
+    words_b: Sequence[str],
+    sorted_matrix: np.ndarray,
+    row_indices: np.ndarray,
+    sorted_indices: np.ndarray,
+    top_n: int = 10,
+) -> pd.DataFrame:
+    """Build the flat top-N dictionary table used by the Excel export."""
+
+    rows = []
+    for i in range(sorted_matrix.shape[0]):
+        row = [words_a[row_indices[i]]]
+        num_entries = min(top_n, sorted_matrix.shape[1])
+        for j in range(num_entries):
+            match_word = words_b[sorted_indices[i, j]]
+            value = sorted_matrix[i, j]
+            row.extend([match_word, f"{value:.2f}"])
+        rows.append(row)
+
+    columns = ["Основное слово"]
+    for j in range(1, top_n + 1):
+        columns.extend([f"Слово{j}", f"Значение{j}"])
+    return pd.DataFrame(rows, columns=columns)
+
+
+def build_d3_dataframe(d3_metrics: Mapping[str, Any]) -> pd.DataFrame:
+    """Format D3 ``S``/``M``/``N`` metrics as a single-row table."""
+
+    return pd.DataFrame(
+        {
+            "Метрика S": [d3_metrics["S"]],
+            "Совпадающие пары (M)": [d3_metrics["M"]],
+            "Общее количество пар (N)": [d3_metrics["N"]],
+        }
+    )
+
+
+def build_complex_dictionary_dataframe(
+    words_a: Sequence[str],
+    words_b: Sequence[str],
+    transform_fn: TransformFn,
+    transform_type: int,
+    primary_metric: int,
+    alphabet: Sequence[str] = RUSSIAN_ALPHABET,
+    top_n: int = 10,
+) -> pd.DataFrame:
+    """Compute the multi-metric top-N dictionary for every A word."""
+
+    transformed_b_list = [
+        (word_b, transform_fn(word_b, transform_type)) for word_b in words_b
+    ]
+
+    complex_rows: list[dict[str, Any]] = []
+    for word_a in words_a:
+        transformed_a = transform_fn(word_a, transform_type)
+        candidates = []
+        for word_b, transformed_b in transformed_b_list:
+            ro_coef, _ = compute_similarity_metrics(transformed_a, transformed_b, 0, alphabet)
+            lcs_coef, _ = compute_similarity_metrics(transformed_a, transformed_b, 1, alphabet)
+            _, lev_dist = compute_similarity_metrics(transformed_a, transformed_b, 2, alphabet)
+            man_dist, _ = compute_similarity_metrics(word_a, word_b, 3, alphabet)
+            euc_dist, _ = compute_similarity_metrics(word_a, word_b, 4, alphabet)
+            cos_dist, _ = compute_similarity_metrics(word_a, word_b, 5, alphabet)
+
+            metric_map = {
+                0: ro_coef,
+                1: lcs_coef,
+                2: lev_dist,
+                3: man_dist,
+                4: euc_dist,
+                5: cos_dist,
+            }
+            primary_val = metric_map.get(primary_metric, 0.0)
+            candidates.append(
+                (word_b, ro_coef, lcs_coef, lev_dist, man_dist, euc_dist, cos_dist, primary_val)
+            )
+
+        reverse_sort = primary_metric < 2
+        candidates_sorted = sorted(candidates, key=lambda x: x[7], reverse=reverse_sort)
+        for cand in candidates_sorted[:top_n]:
+            complex_rows.append(
+                {
+                    "Слово A": word_a,
+                    "Слово B": cand[0],
+                    "RO": cand[1],
+                    "LCS": cand[2],
+                    "LEV": cand[3],
+                    "MAN": cand[4],
+                    "EUC": cand[5],
+                    "COS": cand[6],
+                }
+            )
+
+    columns = ["Слово A", "Слово B", "RO", "LCS", "LEV", "MAN", "EUC", "COS"]
+    return pd.DataFrame(complex_rows, columns=columns)
+
+
+def write_matrix_excel(
+    file_path: str,
+    matrix: np.ndarray,
+    index_labels: Sequence[str],
+    column_labels: Sequence[str],
+    sheet_name: str,
+) -> str:
+    """Write a matrix to an ``.xlsx`` sheet."""
+
+    build_matrix_dataframe(matrix, index_labels, column_labels).to_excel(
+        file_path, sheet_name=sheet_name
+    )
+    return file_path
+
+
+def write_dictionary_excel(
+    file_path: str,
+    words_a: Sequence[str],
+    words_b: Sequence[str],
+    sorted_matrix: np.ndarray,
+    row_indices: np.ndarray,
+    sorted_indices: np.ndarray,
+    top_n: int = 10,
+) -> str:
+    """Write the top-N dictionary to an ``.xlsx`` sheet."""
+
+    build_dictionary_dataframe(
+        words_a, words_b, sorted_matrix, row_indices, sorted_indices, top_n
+    ).to_excel(file_path, sheet_name="Словарь", index=False)
+    return file_path
+
+
+def write_d3_excel(file_path: str, d3_metrics: Mapping[str, Any]) -> str:
+    """Write D3 metrics to an ``.xlsx`` file."""
+
+    build_d3_dataframe(d3_metrics).to_excel(file_path, index=False)
+    return file_path
+
+
+def write_complex_dictionary_excel(
+    file_path: str,
+    words_a: Sequence[str],
+    words_b: Sequence[str],
+    transform_fn: TransformFn,
+    transform_type: int,
+    primary_metric: int,
+    model_name: str,
+    metric_name: str,
+    alphabet: Sequence[str] = RUSSIAN_ALPHABET,
+    top_n: int = 10,
+) -> str:
+    """Write the multi-metric dictionary plus a parameters sheet."""
+
+    df = build_complex_dictionary_dataframe(
+        words_a,
+        words_b,
+        transform_fn,
+        transform_type,
+        primary_metric,
+        alphabet,
+        top_n,
+    )
+    with pd.ExcelWriter(file_path) as writer:
+        df.to_excel(writer, sheet_name="Комплексный словарь", index=False)
+        params = pd.DataFrame(
+            {
+                "Параметр": ["Модель Долгопольского", "Метрика сравнения"],
+                "Значение": [model_name, metric_name],
+            }
+        )
+        params.to_excel(writer, sheet_name="Параметры", index=False)
+    return file_path
+
+
+def _require_docx() -> None:
+    if Document is None:
+        raise RuntimeError("python-docx not installed (pip install python-docx)")
+
+
+def export_d3_report_to_word(file_path: str, d3_metrics: Mapping[str, Any]) -> str:
+    """Write the short D3 Word report."""
+
+    _require_docx()
+    doc = Document()
+    doc.add_heading("Результаты D₃", level=1)
+    doc.add_paragraph(f"Метрика S: {d3_metrics['S']:.4f}")
+    doc.add_paragraph(f"Совпадающие пары (M): {d3_metrics['M']}")
+    doc.add_paragraph(f"Общее количество пар (N): {d3_metrics['N']}")
+    doc.save(file_path)
+    return file_path
+
+
+def export_matrix_report_to_word(
+    file_path: str,
+    metric_name: str,
+    matrix: np.ndarray,
+    stats: MatrixStatistics,
+) -> str:
+    """Write the full matrix statistics Word report."""
+
+    _require_docx()
+    doc = Document()
+    doc.add_heading("Статистика сравнения слов", level=1)
+    doc.add_paragraph(f"Выбранная метрика: {metric_name}")
+
+    doc.add_heading("Основная статистика", level=1)
+    stats_table = doc.add_table(rows=1, cols=2)
+    stats_table.style = "Table Grid"
+    hdr_cells = stats_table.rows[0].cells
+    hdr_cells[0].text = "Параметр"
+    hdr_cells[1].text = "Значение"
+
+    for param, value in [
+        ("Среднее по всему полю", f"{stats.avg_value:.6f}"),
+        ("Среднее по строкам", f"{stats.avg_row_stat:.6f}"),
+        ("Среднее по столбцам", f"{stats.avg_col_stat:.6f}"),
+        ("Дисперсия матрицы", f"{stats.var_matrix:.6f}"),
+        ("Дисперсия по строкам", f"{stats.var_row:.6f}"),
+        ("Дисперсия по столбцам", f"{stats.var_col:.6f}"),
+    ]:
+        row_cells = stats_table.add_row().cells
+        row_cells[0].text = param
+        row_cells[1].text = value
+
+    doc.add_heading("Значения по строкам", level=2)
+    row_table = doc.add_table(rows=1, cols=2)
+    row_table.style = "Table Grid"
+    hdr_cells = row_table.rows[0].cells
+    hdr_cells[0].text = "Строка"
+    hdr_cells[1].text = "Значение"
+    for i, val in enumerate(stats.row_values):
+        row_cells = row_table.add_row().cells
+        row_cells[0].text = str(i + 1)
+        row_cells[1].text = f"{val:.2f}"
+
+    doc.add_heading("Значения по столбцам", level=2)
+    col_table = doc.add_table(rows=1, cols=2)
+    col_table.style = "Table Grid"
+    hdr_cells = col_table.rows[0].cells
+    hdr_cells[0].text = "Столбец"
+    hdr_cells[1].text = "Значение"
+    for i, val in enumerate(stats.col_values):
+        row_cells = col_table.add_row().cells
+        row_cells[0].text = str(i + 1)
+        row_cells[1].text = f"{val:.2f}"
+
+    doc.add_heading("Средние по столбцам (отсортированная матрица)", level=2)
+    avg_cols_table = doc.add_table(rows=1, cols=2)
+    avg_cols_table.style = "Table Grid"
+    hdr_cells = avg_cols_table.rows[0].cells
+    hdr_cells[0].text = "Столбец"
+    hdr_cells[1].text = "Среднее значение"
+    for i, val in enumerate(stats.avg_col_sorted):
+        row_cells = avg_cols_table.add_row().cells
+        row_cells[0].text = str(i + 1)
+        row_cells[1].text = f"{val:.2f}"
+
+    doc.save(file_path)
+    return file_path
+
+
+__all__ = [
+    "TransformFn",
+    "build_complex_dictionary_dataframe",
+    "build_d3_dataframe",
+    "build_dictionary_dataframe",
+    "build_matrix_dataframe",
+    "export_d3_report_to_word",
+    "export_matrix_report_to_word",
+    "read_word_list_file",
+    "write_complex_dictionary_excel",
+    "write_d3_excel",
+    "write_dictionary_excel",
+    "write_matrix_excel",
+]
