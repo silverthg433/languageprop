@@ -26,7 +26,7 @@ All data I/O is through file pickers; there is no headless entrypoint. For quick
 
 ## Testing and verification
 
-- `pytest` covers the pure modules (`dolgopolsky.py`, `matrix_analysis.py`, `io_utils.py`, `search_core.py`, `avgsum_verification.py`, `constants.py`) and the verification RNG/noise helpers. There are no GUI tests.
+- `pytest` covers the pure modules (`dolgopolsky.py`, `matrix_analysis.py`, `io_utils.py`, `search_core.py`, `avgsum_verification.py`, `constants.py`), the verification RNG/noise helpers, and offscreen GUI smoke tests (`tests/test_gui_smoke.py`) that build the windows and dialogs with `QT_QPA_PLATFORM=offscreen`.
 - `ruff` uses a conservative-in-progress rule set (`B`, `C4`, `E4`, `E7`, `E9`, `F`, `I`, `SIM`, `UP`) configured in `pyproject.toml`; raise it incrementally rather than reformatting the whole repo.
 - `mypy` is scoped to `avgsum_verification.py`, `constants.py`, `dolgopolsky.py`, `io_utils.py`, `matrix_analysis.py`, `search_core.py`, and `verification_extension.py` for now; expand the `files` list as modules gain annotations.
 - CI is `.github/workflows/ci.yml` (lint → mypy → pytest).

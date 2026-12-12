@@ -29,4 +29,6 @@ jobs:
         run: mypy
 
       - name: Test
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: pytest
