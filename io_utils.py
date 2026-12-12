@@ -4,6 +4,7 @@ Everything here is Qt-free so it can be tested headlessly; the GUI only picks
 file paths and shows progress dialogs.
 """
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -35,6 +36,78 @@ def read_word_list_file(file_path: str) -> list[str]:
     except UnicodeDecodeError:
         df = pd.read_csv(file_path, header=None, encoding="cp1251")
     return df[0].dropna().tolist()
+
+
+def read_token_table(file_path: str) -> pd.DataFrame:
+    """Read a table or a whitespace/comma separated token list.
+
+    Plain text files are split on spaces, commas, tabs and semicolons, matching
+    the batch searcher's legacy behavior.
+    """
+
+    lower = file_path.lower()
+    if lower.endswith(".xlsx"):
+        return pd.read_excel(file_path, header=None)
+    if lower.endswith(".csv"):
+        try:
+            return pd.read_csv(file_path, header=None, encoding="utf-8")
+        except UnicodeDecodeError:
+            return pd.read_csv(file_path, header=None, encoding="cp1251")
+    with open(file_path, encoding="utf-8") as handle:
+        lines = handle.readlines()
+    tokens: list[str] = []
+    for line in lines:
+        tokens.extend(token for token in re.split(r"[\s,\t;]+", line.strip()) if token)
+    return pd.DataFrame(tokens)
+
+
+def read_dictionary_file(file_path: str, with_translations: bool = False) -> tuple[list[str], dict[str, str]]:
+    """Read dictionary words and optional second-column translations.
+
+    Words are de-duplicated case-insensitively; the first spelling is kept and
+    translations are keyed by the lower-cased word.
+    """
+
+    df = read_token_table(file_path)
+    words: list[str] = []
+    translations: dict[str, str] = {}
+    seen: set[str] = set()
+
+    for _, row in df.iterrows():
+        word = str(row[0]).strip() if pd.notna(row[0]) else ""
+        if not word:
+            continue
+        key = word.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        words.append(word)
+        translation = ""
+        if with_translations and len(row) > 1 and pd.notna(row[1]):
+            translation = str(row[1]).strip()
+        translations[key] = translation
+
+    return words, translations
+
+
+def read_toponym_list_file(file_path: str) -> list[str]:
+    """Read toponyms, collapse inner whitespace, and drop blanks/duplicates."""
+
+    df = read_token_table(file_path)
+    toponyms: list[str] = []
+    seen: set[str] = set()
+
+    for value in df[0].dropna().astype(str).tolist():
+        cleaned = " ".join(value.strip().split())
+        if not cleaned:
+            continue
+        key = cleaned.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        toponyms.append(cleaned)
+
+    return toponyms
 
 
 def build_matrix_dataframe(

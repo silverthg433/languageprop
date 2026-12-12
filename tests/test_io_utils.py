@@ -11,6 +11,9 @@ from io_utils import (
     build_matrix_dataframe,
     export_d3_report_to_word,
     export_matrix_report_to_word,
+    read_dictionary_file,
+    read_token_table,
+    read_toponym_list_file,
     read_word_list_file,
     write_complex_dictionary_excel,
     write_d3_excel,
@@ -42,6 +45,72 @@ def test_read_word_list_csv_falls_back_to_cp1251(tmp_path):
     path = _write_csv(tmp_path / "words.csv", "молоко\nгород\n", "cp1251")
 
     assert read_word_list_file(path) == ["молоко", "город"]
+
+
+def test_read_token_table_splits_text_on_separators(tmp_path):
+    path = tmp_path / "tokens.txt"
+    path.write_text("молоко, город; слон\tщука\n\nудав", encoding="utf-8")
+
+    df = read_token_table(str(path))
+
+    assert df[0].tolist() == ["молоко", "город", "слон", "щука", "удав"]
+
+
+def test_read_token_table_reads_csv_with_cp1251_fallback(tmp_path):
+    path = _write_csv(tmp_path / "tokens.csv", "молоко,перевод\nгород,город\n", "cp1251")
+
+    df = read_token_table(path)
+
+    assert df[0].tolist() == ["молоко", "город"]
+    assert df[1].tolist() == ["перевод", "город"]
+
+
+def test_read_dictionary_file_deduplicates_case_insensitively(tmp_path):
+    path = tmp_path / "dict.txt"
+    path.write_text("Молоко\nмолоко\nГород\nгород\n", encoding="utf-8")
+
+    words, translations = read_dictionary_file(str(path))
+
+    assert words == ["Молоко", "Город"]
+    assert translations == {"молоко": "", "город": ""}
+
+
+def test_read_dictionary_file_flattens_txt_to_one_column(tmp_path):
+    path = tmp_path / "dict.txt"
+    path.write_text("молоко,milk\nгород,city\n", encoding="utf-8")
+
+    # Plain text is tokenized, so comma-separated translations become words too.
+    words, translations = read_dictionary_file(str(path), with_translations=True)
+
+    assert words == ["молоко", "milk", "город", "city"]
+    assert translations == {"молоко": "", "milk": "", "город": "", "city": ""}
+
+
+def test_read_dictionary_file_xlsx_two_columns(tmp_path):
+    path = tmp_path / "dict.xlsx"
+    pd.DataFrame({0: ["молоко", "город", None], 1: ["milk", "city", "x"]}).to_excel(path, index=False, header=False)
+
+    words, translations = read_dictionary_file(str(path), with_translations=True)
+
+    assert words == ["молоко", "город"]
+    assert translations == {"молоко": "milk", "город": "city"}
+
+
+def test_read_dictionary_file_without_translations_ignores_second_column(tmp_path):
+    path = tmp_path / "dict.xlsx"
+    pd.DataFrame({0: ["молоко"], 1: ["milk"]}).to_excel(path, index=False, header=False)
+
+    words, translations = read_dictionary_file(str(path))
+
+    assert words == ["молоко"]
+    assert translations == {"молоко": ""}
+
+
+def test_read_toponym_list_file_normalizes_and_deduplicates(tmp_path):
+    path = tmp_path / "toponyms.xlsx"
+    pd.DataFrame({0: ["  Нов   город ", "нов город", "Москва", None]}).to_excel(path, index=False, header=False)
+
+    assert read_toponym_list_file(str(path)) == ["Нов город", "Москва"]
 
 
 def test_build_matrix_dataframe_formats_values():

@@ -1,5 +1,4 @@
 import logging
-import re
 import time
 
 import numpy as np
@@ -31,6 +30,7 @@ from PyQt5.QtWidgets import (
 )
 
 from dolgopolsky import transform as dolgopolsky_transform
+from io_utils import read_dictionary_file, read_toponym_list_file
 from search_core import (
     exclude_similar_candidates,
     fast_filter,
@@ -372,22 +372,6 @@ class BatchSearcherDialog(QDialog):
         outer.addWidget(scroll)
         self.setLayout(outer)
 
-    def _read_tabular_or_text(self, file_path):
-        if file_path.endswith(".xlsx"):
-            return pd.read_excel(file_path, header=None)
-        if file_path.endswith(".csv"):
-            try:
-                return pd.read_csv(file_path, header=None, encoding="utf-8")
-            except UnicodeDecodeError:
-                return pd.read_csv(file_path, header=None, encoding="cp1251")
-        with open(file_path, encoding="utf-8") as f:
-            lines = f.readlines()
-        words = []
-        for line in lines:
-            line_words = re.split(r"[\s,\t;]+", line.strip())
-            words.extend([w for w in line_words if w])
-        return pd.DataFrame(words)
-
     def load_dictionary(self):
         file_path, _ = QFileDialog.getOpenFileName(
             self, "Загрузить словарь", "", "Excel Files (*.xlsx);;CSV Files (*.csv);;Text Files (*.txt)"
@@ -404,23 +388,7 @@ class BatchSearcherDialog(QDialog):
                 else "Режим: загрузка только слов (один столбец)"
             )
 
-            df = self._read_tabular_or_text(file_path)
-
-            self.dictionary = []
-            self.translations = {}
-            seen = set()
-
-            for _, row in df.iterrows():
-                word = str(row[0]).strip() if pd.notna(row[0]) else ""
-                if word:
-                    word_lower = word.lower()
-                    if word_lower not in seen:
-                        seen.add(word_lower)
-                        self.dictionary.append(word)
-                        translation = ""
-                        if has_translations and len(row) > 1 and pd.notna(row[1]):
-                            translation = str(row[1]).strip()
-                        self.translations[word_lower] = translation
+            self.dictionary, self.translations = read_dictionary_file(file_path, has_translations)
 
             self.dictionary_loaded = True
             self.dict_label.setText(f"Загружено: {len(self.dictionary)} слов")
@@ -498,21 +466,7 @@ class BatchSearcherDialog(QDialog):
 
         try:
             self.log_text.append(f"Загрузка топонимов из: {file_path}")
-            df = self._read_tabular_or_text(file_path)
-
-            raw_toponyms = df[0].dropna().astype(str).tolist()
-            unique_toponyms = []
-            seen = set()
-
-            for toponym in raw_toponyms:
-                cleaned = " ".join(toponym.strip().split())
-                if cleaned:
-                    toponym_lower = cleaned.lower()
-                    if toponym_lower not in seen:
-                        seen.add(toponym_lower)
-                        unique_toponyms.append(cleaned)
-
-            self.toponyms = unique_toponyms
+            self.toponyms = read_toponym_list_file(file_path)
             self.toponyms_loaded = True
 
             self.toponyms_label.setText(f"Загружено: {len(self.toponyms)} топонимов")
