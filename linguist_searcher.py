@@ -1,9 +1,11 @@
 import logging
+import os
 import time
 
 import numpy as np
 import pandas as pd
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
+from PyQt5.QtGui import QKeySequence
 from PyQt5.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -20,6 +22,7 @@ from PyQt5.QtWidgets import (
     QProgressBar,
     QPushButton,
     QScrollArea,
+    QShortcut,
     QSpinBox,
     QSplitter,
     QTableWidget,
@@ -38,6 +41,19 @@ from search_core import (
     ro_filter,
 )
 from ui_icons import PRIMARY_COLOR, chart_icon, folder_icon, play_icon, save_icon
+from ui_state import (
+    get_bool,
+    get_float,
+    get_int,
+    get_last_directory,
+    remember_file,
+    restore_geometry,
+    restore_splitter,
+    save_geometry,
+    save_splitter,
+    set_value,
+)
+from ui_widgets import FileDropLabel
 
 logger = logging.getLogger(__name__)
 
@@ -145,7 +161,8 @@ class BatchSearcherDialog(QDialog):
 
         dict_layout = QHBoxLayout()
         dict_layout.addWidget(QLabel("Словарь:"))
-        self.dict_label = QLabel("Не загружен")
+        self.dict_label = FileDropLabel(self.load_dictionary_from_path, "Не загружен")
+        self.dict_label.setToolTip("Перетащите файл словаря сюда")
         self.dict_label.setStyleSheet("color: #d64545; font-weight: bold;")
         dict_layout.addWidget(self.dict_label)
         dict_layout.addStretch()
@@ -169,7 +186,8 @@ class BatchSearcherDialog(QDialog):
 
         toponyms_layout = QHBoxLayout()
         toponyms_layout.addWidget(QLabel("Список топонимов:"))
-        self.toponyms_label = QLabel("Не загружен")
+        self.toponyms_label = FileDropLabel(self.load_toponyms_from_path, "Не загружен")
+        self.toponyms_label.setToolTip("Перетащите файл со списком топонимов сюда")
         self.toponyms_label.setStyleSheet("color: #d64545; font-weight: bold;")
         toponyms_layout.addWidget(self.toponyms_label)
         toponyms_layout.addStretch()
@@ -270,6 +288,7 @@ class BatchSearcherDialog(QDialog):
 
         self.start_button = QPushButton(play_icon(PRIMARY_COLOR), "Начать пакетный поиск")
         self.start_button.setObjectName("primaryButton")
+        self.start_button.setToolTip("F5 / Ctrl+Enter")
         self.start_button.clicked.connect(self.start_batch_search)
         self.start_button.setEnabled(False)
         button_layout.addWidget(self.start_button, 0, 0)
@@ -322,7 +341,7 @@ class BatchSearcherDialog(QDialog):
         progress_group.setLayout(progress_layout)
         layout.addWidget(progress_group)
 
-        splitter = QSplitter(Qt.Vertical)
+        self.vertical_splitter = QSplitter(Qt.Vertical)
 
         log_group = QGroupBox("Лог выполнения")
         log_layout = QVBoxLayout()
@@ -351,12 +370,12 @@ class BatchSearcherDialog(QDialog):
         stats_layout.addWidget(self.stats_text)
         stats_group.setLayout(stats_layout)
 
-        splitter.addWidget(log_group)
-        splitter.addWidget(stats_group)
-        splitter.setSizes([400, 150])
-        splitter.setMinimumHeight(280)
+        self.vertical_splitter.addWidget(log_group)
+        self.vertical_splitter.addWidget(stats_group)
+        self.vertical_splitter.setSizes([400, 150])
+        self.vertical_splitter.setMinimumHeight(280)
 
-        layout.addWidget(splitter)
+        layout.addWidget(self.vertical_splitter)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -372,13 +391,58 @@ class BatchSearcherDialog(QDialog):
         outer.addWidget(scroll)
         self.setLayout(outer)
 
+        restore_geometry(self, "batch")
+        restore_splitter(self.vertical_splitter, "batch")
+        self._restore_settings()
+        self._shortcuts = [
+            QShortcut(QKeySequence("F5"), self, activated=self.start_batch_search),
+            QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.start_batch_search),
+        ]
+
+    def _restore_settings(self) -> None:
+        self.quick_setup_combo.blockSignals(True)
+        self.quick_setup_combo.setCurrentIndex(get_int("batch/quick_setup", 0))
+        self.quick_setup_combo.blockSignals(False)
+
+        self.ro_threshold.setValue(get_float("batch/ro_threshold", 0.7))
+        self.top_n_spin.setValue(get_int("batch/top_n", 20))
+        self.model_combo.setCurrentIndex(get_int("batch/model", 0))
+        self.min_word_length.setValue(get_int("batch/min_word_length", 3))
+        self.max_candidates.setValue(get_int("batch/max_candidates", 1000))
+        self.exclude_similar_check.setChecked(get_bool("batch/exclude_similar", True))
+        self.use_rating_filter_check.setChecked(get_bool("batch/use_rating_filter", False))
+        self.rating_threshold.setValue(get_float("batch/rating_threshold", 2.0))
+
+    def _save_settings(self) -> None:
+        set_value("batch/quick_setup", self.quick_setup_combo.currentIndex())
+        set_value("batch/ro_threshold", self.ro_threshold.value())
+        set_value("batch/top_n", self.top_n_spin.value())
+        set_value("batch/model", self.model_combo.currentIndex())
+        set_value("batch/min_word_length", self.min_word_length.value())
+        set_value("batch/max_candidates", self.max_candidates.value())
+        set_value("batch/exclude_similar", self.exclude_similar_check.isChecked())
+        set_value("batch/use_rating_filter", self.use_rating_filter_check.isChecked())
+        set_value("batch/rating_threshold", self.rating_threshold.value())
+
+    def closeEvent(self, event):
+        save_geometry(self, "batch")
+        save_splitter(self.vertical_splitter, "batch")
+        self._save_settings()
+        super().closeEvent(event)
+
     def load_dictionary(self):
         file_path, _ = QFileDialog.getOpenFileName(
-            self, "Загрузить словарь", "", "Excel Files (*.xlsx);;CSV Files (*.csv);;Text Files (*.txt)"
+            self,
+            "Загрузить словарь",
+            get_last_directory("batch_dictionary"),
+            "Excel Files (*.xlsx);;CSV Files (*.csv);;Text Files (*.txt)",
         )
         if not file_path:
             return
+        remember_file("batch_dictionary", file_path)
+        self.load_dictionary_from_path(file_path)
 
+    def load_dictionary_from_path(self, file_path: str):
         try:
             self.log_text.append(f"Загрузка словаря из: {file_path}")
             has_translations = self.translation_check.isChecked()
@@ -459,11 +523,17 @@ class BatchSearcherDialog(QDialog):
 
     def load_toponyms(self):
         file_path, _ = QFileDialog.getOpenFileName(
-            self, "Загрузить список топонимов", "", "Excel Files (*.xlsx);;CSV Files (*.csv);;Text Files (*.txt)"
+            self,
+            "Загрузить список топонимов",
+            get_last_directory("batch_toponyms"),
+            "Excel Files (*.xlsx);;CSV Files (*.csv);;Text Files (*.txt)",
         )
         if not file_path:
             return
+        remember_file("batch_toponyms", file_path)
+        self.load_toponyms_from_path(file_path)
 
+    def load_toponyms_from_path(self, file_path: str):
         try:
             self.log_text.append(f"Загрузка топонимов из: {file_path}")
             self.toponyms = read_toponym_list_file(file_path)
@@ -763,9 +833,12 @@ class BatchSearcherDialog(QDialog):
         if not self.all_results:
             return
 
-        file_path, _ = QFileDialog.getSaveFileName(self, "Экспорт всех результатов", "", "Excel Files (*.xlsx)")
+        file_path, _ = QFileDialog.getSaveFileName(
+            self, "Экспорт всех результатов", get_last_directory("batch_export"), "Excel Files (*.xlsx)"
+        )
         if not file_path:
             return
+        remember_file("batch_export", file_path)
 
         try:
             all_data = []
@@ -910,6 +983,9 @@ class BatchSearcherDialog(QDialog):
             search_input = QLineEdit()
             search_input.setPlaceholderText("Введите текст для поиска по словам и переводам...")
             top_panel.addWidget(search_input)
+            view_dialog._search_shortcut = QShortcut(
+                QKeySequence("Ctrl+F"), view_dialog, activated=search_input.setFocus
+            )
 
             clear_search_button = QPushButton("Очистить поиск")
             top_panel.addWidget(clear_search_button)
@@ -1179,10 +1255,14 @@ class BatchSearcherDialog(QDialog):
                     dialog_title = f"Экспорт результатов для '{toponym}'"
 
                 file_path, _ = QFileDialog.getSaveFileName(
-                    view_dialog, dialog_title, default_filename, "Excel Files (*.xlsx)"
+                    view_dialog,
+                    dialog_title,
+                    os.path.join(get_last_directory("batch_export"), default_filename),
+                    "Excel Files (*.xlsx)",
                 )
                 if not file_path:
                     return
+                remember_file("batch_export", file_path)
 
                 try:
                     export_data = []
@@ -1247,9 +1327,12 @@ class BatchSearcherDialog(QDialog):
         self.log_text.append("Лог очищен.")
 
     def save_log(self):
-        file_path, _ = QFileDialog.getSaveFileName(self, "Сохранить лог", "", "Text Files (*.txt)")
+        file_path, _ = QFileDialog.getSaveFileName(
+            self, "Сохранить лог", get_last_directory("batch_log"), "Text Files (*.txt)"
+        )
         if not file_path:
             return
+        remember_file("batch_log", file_path)
 
         try:
             with open(file_path, "w", encoding="utf-8") as f:

@@ -10,6 +10,7 @@ import pandas as pd
 from openpyxl import load_workbook
 from openpyxl.drawing.image import Image as XLImage
 from PyQt5.QtCore import Qt
+from PyQt5.QtGui import QKeySequence
 from PyQt5.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -25,6 +26,7 @@ from PyQt5.QtWidgets import (
     QProgressDialog,
     QPushButton,
     QScrollArea,
+    QShortcut,
     QSizePolicy,
     QSplitter,
     QTextEdit,
@@ -66,6 +68,17 @@ from ui_icons import (
     save_icon,
     search_icon,
 )
+from ui_state import (
+    get_int,
+    get_last_directory,
+    remember_file,
+    restore_geometry,
+    restore_splitter,
+    save_geometry,
+    save_splitter,
+    set_value,
+)
+from ui_widgets import FileDropTextEdit
 from verification_extension import VerificationSuite
 
 logger = logging.getLogger(__name__)
@@ -324,6 +337,8 @@ class ToponymDialog(QDialog):
                 "D3: Первые две согласные",
             ]
         )
+        self.model_combo.setCurrentIndex(get_int("params/toponym_model", 0))
+        self.model_combo.currentIndexChanged.connect(self._remember_model)
         grid.addWidget(self.model_combo, 2, 1)
 
         layout.addLayout(grid)
@@ -331,10 +346,12 @@ class ToponymDialog(QDialog):
         btn_layout = QGridLayout()
         btn_layout.setSpacing(8)
         self.compute_button = QPushButton(play_icon(), "Вычислить ранжирование")
+        self.compute_button.setToolTip("Ctrl+Enter")
         self.compute_button.clicked.connect(self.compute_ranking)
         btn_layout.addWidget(self.compute_button, 0, 0)
 
         self.export_button = QPushButton(save_icon(), "Экспорт ранжирования в Excel")
+        self.export_button.setToolTip("Ctrl+S")
         self.export_button.clicked.connect(self.export_results)
         self.export_button.setEnabled(False)
         btn_layout.addWidget(self.export_button, 0, 1)
@@ -375,8 +392,21 @@ class ToponymDialog(QDialog):
         outer.addWidget(scroll)
         self.setLayout(outer)
 
+        restore_geometry(self, "toponym")
+        self._shortcuts = [
+            QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.compute_ranking),
+            QShortcut(QKeySequence("Ctrl+S"), self, activated=self.export_results),
+        ]
+
         self.last_results = None
         self._last_verif_results = None
+
+    def _remember_model(self, index):
+        set_value("params/toponym_model", index)
+
+    def closeEvent(self, event):
+        save_geometry(self, "toponym")
+        super().closeEvent(event)
 
     def _compute_sum_for_candidate(self, top, cand, model_index):
         return compute_ranking_sum(top, cand, model_index)
@@ -421,11 +451,17 @@ class ToponymDialog(QDialog):
     def export_results(self):
         if not self.last_results:
             return
-        file_path, _ = QFileDialog.getSaveFileName(self, "Экспорт ранжирования в Excel", "", "Excel Files (*.xlsx)")
+        file_path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Экспорт ранжирования в Excel",
+            get_last_directory("toponym_export"),
+            "Excel Files (*.xlsx)",
+        )
         if not file_path:
             return
         if not file_path.lower().endswith(".xlsx"):
             file_path += ".xlsx"
+        remember_file("toponym_export", file_path)
         try:
             df = pd.DataFrame(self.last_results)
             df.to_excel(file_path, sheet_name="Ranking", index=False)
@@ -697,10 +733,12 @@ class WordProcessingApp(QWidget):
         data_buttons_layout = QHBoxLayout()
         data_buttons_layout.setSpacing(8)
         self.load_button1 = QPushButton(folder_icon(), "Загрузить список A")
+        self.load_button1.setToolTip("Ctrl+O")
         self.load_button1.clicked.connect(self.load_list1)
         data_buttons_layout.addWidget(self.load_button1)
 
         self.load_button2 = QPushButton(folder_icon(), "Загрузить список B")
+        self.load_button2.setToolTip("Ctrl+Shift+O")
         self.load_button2.clicked.connect(self.load_list2)
         data_buttons_layout.addWidget(self.load_button2)
 
@@ -714,6 +752,7 @@ class WordProcessingApp(QWidget):
 
         self.process_button = QPushButton(play_icon(PRIMARY_COLOR), "Обработать слова")
         self.process_button.setObjectName("primaryButton")
+        self.process_button.setToolTip("F5")
         self.process_button.clicked.connect(self.process_words)
         self.process_button.setMinimumHeight(38)
         data_buttons_layout.addWidget(self.process_button)
@@ -830,27 +869,44 @@ class WordProcessingApp(QWidget):
         analysis_box.setLayout(analysis_group)
         main_layout.addWidget(analysis_box)
 
-        splitter = QSplitter(Qt.Horizontal)
-        self.words_area1 = QTextEdit()
+        self.main_splitter = QSplitter(Qt.Horizontal)
+        self.words_area1 = FileDropTextEdit(lambda path: self._load_word_list(path, 1))
         self.words_area1.setReadOnly(True)
-        splitter.addWidget(self.create_labeled_area("Список A", self.words_area1))
+        self.words_area1.setToolTip("Перетащите сюда файл со списком A")
+        self.main_splitter.addWidget(self.create_labeled_area("Список A", self.words_area1))
 
-        self.words_area2 = QTextEdit()
+        self.words_area2 = FileDropTextEdit(lambda path: self._load_word_list(path, 2))
         self.words_area2.setReadOnly(True)
-        splitter.addWidget(self.create_labeled_area("Список B", self.words_area2))
+        self.words_area2.setToolTip("Перетащите сюда файл со списком B")
+        self.main_splitter.addWidget(self.create_labeled_area("Список B", self.words_area2))
 
         self.matrix_area = QTextEdit()
         self.matrix_area.setObjectName("matrixArea")
         self.matrix_area.setReadOnly(True)
-        splitter.addWidget(self.create_labeled_area("Результаты сравнения", self.matrix_area))
+        self.main_splitter.addWidget(self.create_labeled_area("Результаты сравнения", self.matrix_area))
 
         self.dictionary_area = QTextEdit()
         self.dictionary_area.setObjectName("dictionaryArea")
         self.dictionary_area.setReadOnly(True)
-        splitter.addWidget(self.create_labeled_area("Словарь соответствий", self.dictionary_area))
+        self.main_splitter.addWidget(self.create_labeled_area("Словарь соответствий", self.dictionary_area))
 
-        main_layout.addWidget(splitter, 1)
+        main_layout.addWidget(self.main_splitter, 1)
         self.setLayout(main_layout)
+
+        restore_geometry(self, "main")
+        restore_splitter(self.main_splitter, "main")
+        self.transform_combo.setCurrentIndex(get_int("params/transform", 0))
+        self.metric_combo.setCurrentIndex(get_int("params/metric", 0))
+        self._shortcuts = [
+            QShortcut(QKeySequence("Ctrl+O"), self, activated=self.load_list1),
+            QShortcut(QKeySequence("Ctrl+Shift+O"), self, activated=self.load_list2),
+            QShortcut(QKeySequence("F5"), self, activated=self.process_words),
+        ]
+
+    def closeEvent(self, event):
+        save_geometry(self, "main")
+        save_splitter(self.main_splitter, "main")
+        super().closeEvent(event)
 
     def create_labeled_area(self, label_text, text_edit):
         area_layout = QVBoxLayout()
@@ -881,38 +937,42 @@ class WordProcessingApp(QWidget):
         return progress
 
     def load_list1(self):
-        file_path, _ = QFileDialog.getOpenFileName(
-            self, "Загрузить список A", "", "Excel Files (*.xlsx);;CSV Files (*.csv)"
-        )
-        if not file_path:
-            return
-        try:
-            progress = self.create_progress_dialog("Загрузка списка A", "Начало загрузки списка A...")
-            self.words_set1 = read_word_list_file(file_path)
-            numbered_words = [f"{i + 1}. {word}" for i, word in enumerate(self.words_set1)]
-            self.words_area1.setText("\n".join(numbered_words))
-            progress.setValue(100)
-            progress.close()
-            self.enable_buttons_if_ready()
-        except Exception as e:
-            QMessageBox.critical(self, "Ошибка", f"Не удалось загрузить список A:\n{e}")
+        self._choose_word_list(1)
 
     def load_list2(self):
+        self._choose_word_list(2)
+
+    def _choose_word_list(self, target: int) -> None:
+        label = "A" if target == 1 else "B"
+        key = "list_a" if target == 1 else "list_b"
         file_path, _ = QFileDialog.getOpenFileName(
-            self, "Загрузить список B", "", "Excel Files (*.xlsx);;CSV Files (*.csv)"
+            self,
+            f"Загрузить список {label}",
+            get_last_directory(key),
+            "Excel Files (*.xlsx);;CSV Files (*.csv)",
         )
         if not file_path:
             return
+        remember_file(key, file_path)
+        self._load_word_list(file_path, target)
+
+    def _load_word_list(self, file_path: str, target: int) -> None:
+        label = "A" if target == 1 else "B"
         try:
-            progress = self.create_progress_dialog("Загрузка списка B", "Начало загрузки списка B...")
-            self.words_set2 = read_word_list_file(file_path)
-            numbered_words = [f"{i + 1}. {word}" for i, word in enumerate(self.words_set2)]
-            self.words_area2.setText("\n".join(numbered_words))
+            progress = self.create_progress_dialog(f"Загрузка списка {label}", f"Начало загрузки списка {label}...")
+            words = read_word_list_file(file_path)
+            numbered_words = [f"{i + 1}. {word}" for i, word in enumerate(words)]
+            if target == 1:
+                self.words_set1 = words
+                self.words_area1.setText("\n".join(numbered_words))
+            else:
+                self.words_set2 = words
+                self.words_area2.setText("\n".join(numbered_words))
             progress.setValue(100)
             progress.close()
             self.enable_buttons_if_ready()
         except Exception as e:
-            QMessageBox.critical(self, "Ошибка", f"Не удалось загрузить список B:\n{e}")
+            QMessageBox.critical(self, "Ошибка", f"Не удалось загрузить список {label}:\n{e}")
 
     def enable_buttons_if_ready(self):
         ready = bool(self.words_set1) and bool(self.words_set2)
@@ -925,9 +985,11 @@ class WordProcessingApp(QWidget):
 
     def update_transform_type(self, index):
         self.transform_type = index
+        set_value("params/transform", index)
 
     def update_metric_type(self, index):
         self.metric_type = index
+        set_value("params/metric", index)
 
     def process_words(self):
         if not self.words_set1 or not self.words_set2:
@@ -1352,6 +1414,8 @@ class WordProcessingApp(QWidget):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    app.setOrganizationName("LanguageProp")
+    app.setApplicationName("LinguistAssistant")
     app.setStyle("Fusion")
     app.setStyleSheet(APP_STYLESHEET)
     ex = WordProcessingApp()

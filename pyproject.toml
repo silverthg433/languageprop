@@ -30,7 +30,7 @@ packaging = [
 ]
 
 [tool.setuptools]
-py-modules = ["main", "avgsum_verification", "constants", "dolgopolsky", "io_utils", "linguist_searcher", "matrix_analysis", "search_core", "ui_icons", "verification_extension"]
+py-modules = ["main", "avgsum_verification", "constants", "dolgopolsky", "io_utils", "linguist_searcher", "matrix_analysis", "search_core", "ui_icons", "ui_state", "ui_widgets", "verification_extension"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

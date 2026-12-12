@@ -17,8 +17,17 @@ QSplitter = QtWidgets.QSplitter
 QWidget = QtWidgets.QWidget
 
 
+@pytest.fixture(scope="module", autouse=True)
+def isolated_settings(tmp_path_factory):
+    settings_dir = tmp_path_factory.mktemp("settings")
+    QtCore = pytest.importorskip("PyQt5.QtCore")
+    QtCore.QSettings.setDefaultFormat(QtCore.QSettings.IniFormat)
+    QtCore.QSettings.setPath(QtCore.QSettings.IniFormat, QtCore.QSettings.UserScope, str(settings_dir))
+    return settings_dir
+
+
 @pytest.fixture(scope="module")
-def app():
+def app(isolated_settings):
     application = QApplication.instance() or QApplication([])
     application.setStyle("Fusion")
     application.setStyleSheet(main.APP_STYLESHEET)
@@ -41,6 +50,8 @@ def test_main_window_builds(app):
         assert window.load_button1.isEnabled()
         assert window.transform_combo.count() == 4
         assert window.metric_combo.count() == 6
+        assert window.words_area1.acceptDrops()
+        assert window.words_area2.acceptDrops()
         assert app.styleSheet() == main.APP_STYLESHEET
     finally:
         window.close()
@@ -72,6 +83,8 @@ def test_batch_dialog_is_scrollable(app):
         assert not dialog.start_button.isEnabled()
         assert dialog.start_button.objectName() == "primaryButton"
         assert dialog.ro_threshold.value() == pytest.approx(0.7)
+        assert dialog.dict_label.acceptDrops()
+        assert dialog.toponyms_label.acceptDrops()
 
         dialog.resize(dialog.minimumSize())
         dialog.show()

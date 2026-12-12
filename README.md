@@ -48,6 +48,8 @@ pytest
 | `io_utils.py` | Загрузка списков, словарей и топонимов, экспорт в Excel/Word (без Qt) |
 | `search_core.py` | Трёхслойный поиск кандидатов (без Qt) |
 | `ui_icons.py` | Плоские иконки, нарисованные через `QPainter` |
+| `ui_state.py` | Сохранение геометрии, папок и параметров через `QSettings` |
+| `ui_widgets.py` | Виджеты с поддержкой drag&drop для загрузки файлов |
 | `dolgopolsky.py` | Чистое ядро: преобразования D0–D3 и метрики |
 | `verification_extension.py` | `VerificationSuite`: шумы, метрики устойчивости, экспорт |
 | `linguist_searcher.py` | `BatchSearcherDialog` и фоновый `SearchWorker` |
