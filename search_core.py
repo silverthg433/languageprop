@@ -27,9 +27,7 @@ def transform_for_search(word: str, transform_type: int) -> str:
     return dolgopolsky_transform(word, transform_type).lower()
 
 
-def fast_filter(
-    toponym: str, dictionary: Sequence[str], min_word_length: int = 3
-) -> list[str]:
+def fast_filter(toponym: str, dictionary: Sequence[str], min_word_length: int = 3) -> list[str]:
     """Layer 1: keep words sharing at least one character with the toponym."""
 
     toponym_set = set(toponym.lower())
@@ -60,9 +58,7 @@ def ro_filter(
         ro = ratcliff_similarity(toponym_transformed, word_transformed)
 
         if ro >= ro_threshold:
-            scored_candidates.append(
-                {"word": word, "ro": ro, "transformed": word_transformed}
-            )
+            scored_candidates.append({"word": word, "ro": ro, "transformed": word_transformed})
 
     scored_candidates.sort(key=lambda x: x["ro"], reverse=True)
     return scored_candidates[:max_candidates]
@@ -157,9 +153,8 @@ def multimetric_analysis(
         if use_rating_filter and rating < rating_threshold:
             continue
 
-        length_ratio = (
-            min(len(toponym_transformed), len(word_transformed))
-            / max(len(toponym_transformed), len(word_transformed), 1)
+        length_ratio = min(len(toponym_transformed), len(word_transformed)) / max(
+            len(toponym_transformed), len(word_transformed), 1
         )
         common_chars = common_letters_count(toponym_transformed, word_transformed)
 

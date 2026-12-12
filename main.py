@@ -316,12 +316,14 @@ class ToponymDialog(QDialog):
 
         grid.addWidget(QLabel("Модель преобразования:"), 2, 0)
         self.model_combo = QComboBox()
-        self.model_combo.addItems([
-            "D0: Без преобразований",
-            "D1: Гласные -> H (Долгопольский)",
-            "D2: Только согласные",
-            "D3: Первые две согласные"
-        ])
+        self.model_combo.addItems(
+            [
+                "D0: Без преобразований",
+                "D1: Гласные -> H (Долгопольский)",
+                "D2: Только согласные",
+                "D3: Первые две согласные",
+            ]
+        )
         grid.addWidget(self.model_combo, 2, 1)
 
         layout.addLayout(grid)
@@ -397,9 +399,9 @@ class ToponymDialog(QDialog):
         rows = []
         for cand in candidates:
             total_sum, ro, lcs2, lev = self._compute_sum_for_candidate(top, cand, model_index)
-            rows.append({'candidate': cand, 'SUM': total_sum, 'RO': ro, 'LCS2': lcs2, 'LEV': lev})
+            rows.append({"candidate": cand, "SUM": total_sum, "RO": ro, "LCS2": lcs2, "LEV": lev})
 
-        results_sorted = sorted(rows, key=lambda x: (x['SUM'], x['RO']), reverse=True)
+        results_sorted = sorted(rows, key=lambda x: (x["SUM"], x["RO"]), reverse=True)
         self.last_results = results_sorted
         self.export_button.setEnabled(len(results_sorted) > 0)
 
@@ -408,7 +410,7 @@ class ToponymDialog(QDialog):
             f"Модель: D{model_index}",
             "",
             f"{'#':>2} {'Кандидат':<30}  {'RO':>6} {'LCS2':>6} {'LEV':>6} {'SUM':>7}",
-            '-' * 80
+            "-" * 80,
         ]
         for i, r in enumerate(results_sorted, start=1):
             out_lines.append(
@@ -419,16 +421,14 @@ class ToponymDialog(QDialog):
     def export_results(self):
         if not self.last_results:
             return
-        file_path, _ = QFileDialog.getSaveFileName(
-            self, "Экспорт ранжирования в Excel", "", "Excel Files (*.xlsx)"
-        )
+        file_path, _ = QFileDialog.getSaveFileName(self, "Экспорт ранжирования в Excel", "", "Excel Files (*.xlsx)")
         if not file_path:
             return
-        if not file_path.lower().endswith('.xlsx'):
-            file_path += '.xlsx'
+        if not file_path.lower().endswith(".xlsx"):
+            file_path += ".xlsx"
         try:
             df = pd.DataFrame(self.last_results)
-            df.to_excel(file_path, sheet_name='Ranking', index=False)
+            df.to_excel(file_path, sheet_name="Ranking", index=False)
             self.result_area.append(f"\nРанжирование сохранено в {file_path}")
             self.export_button.setEnabled(False)
         except Exception as e:
@@ -448,7 +448,9 @@ class ToponymDialog(QDialog):
             self.verif_area.setText("Ошибка: список кандидатов пуст.")
             return
 
-        if not (self.parent and hasattr(self.parent, 'verif') and hasattr(self.parent.verif, '_generate_distorted_list')):
+        if not (
+            self.parent and hasattr(self.parent, "verif") and hasattr(self.parent.verif, "_generate_distorted_list")
+        ):
             self.verif_area.setText("Ошибка: в проекте отсутствует VerificationSuite.")
             return
 
@@ -456,7 +458,7 @@ class ToponymDialog(QDialog):
         verif = self.parent.verif
 
         progress = None
-        if hasattr(self.parent, 'create_progress_dialog'):
+        if hasattr(self.parent, "create_progress_dialog"):
             progress = self.parent.create_progress_dialog("Верификация", "Выполняется...")
 
         def distorter(words, noise, lvl, seed):
@@ -486,15 +488,15 @@ class ToponymDialog(QDialog):
         sum_per_trial = run.sum_per_trial
         df_summary = pd.DataFrame(summary_rows)
         self._last_verif_results = {
-            'BaseAvgSUM': base_avg_sum,
-            'summary': df_summary,
-            'journal': journal_for_export,
-            'sum_per_trial': sum_per_trial
+            "BaseAvgSUM": base_avg_sum,
+            "summary": df_summary,
+            "journal": journal_for_export,
+            "sum_per_trial": sum_per_trial,
         }
 
         out_lines = [
             f"BaseAvgSUM (среднее SUM по исходному списку) = {base_avg_sum:.6f}",
-            "Сводка (Noise / Level / AvgSUM_noisy / Delta / RelDrop):"
+            "Сводка (Noise / Level / AvgSUM_noisy / Delta / RelDrop):",
         ]
         for _, r in df_summary.iterrows():
             out_lines.append(
@@ -503,7 +505,7 @@ class ToponymDialog(QDialog):
             )
         self.verif_area.setText("\n".join(out_lines))
 
-        ts = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+        ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         default_xlsx = f"verification_avgsum_{ts}.xlsx"
         save_path, _ = QFileDialog.getSaveFileName(
             self, "Сохранить отчёт верификации", default_xlsx, "Excel Files (*.xlsx)"
@@ -511,12 +513,12 @@ class ToponymDialog(QDialog):
         if not save_path:
             self.verif_area.append("\nСохранение в Excel и построение графиков пропущены.")
             return
-        if not save_path.lower().endswith('.xlsx'):
-            save_path += '.xlsx'
+        if not save_path.lower().endswith(".xlsx"):
+            save_path += ".xlsx"
 
         try:
-            with pd.ExcelWriter(save_path, engine='openpyxl') as writer:
-                df_summary.to_excel(writer, sheet_name='Summary', index=False)
+            with pd.ExcelWriter(save_path, engine="openpyxl") as writer:
+                df_summary.to_excel(writer, sheet_name="Summary", index=False)
 
                 for noise, rows in journal_for_export.items():
                     if rows:
@@ -542,19 +544,19 @@ class ToponymDialog(QDialog):
             plots_dir = os.path.join(base_dir, f"verification_plots_{ts}")
             os.makedirs(plots_dir, exist_ok=True)
 
-            pivot = df_summary.pivot_table(index='Level', columns='Noise', values='AvgSUM_noisy')
+            pivot = df_summary.pivot_table(index="Level", columns="Noise", values="AvgSUM_noisy")
 
             plt.figure(figsize=(8, 5))
             for noise in pivot.columns:
                 series = pivot[noise].reindex(sorted(pivot.index))
-                plt.plot(series.index, series.values, marker='o', label=noise)
-            plt.hlines(base_avg_sum, xmin=min(pivot.index), xmax=max(pivot.index), linestyles='--', label='BaseAvgSUM')
+                plt.plot(series.index, series.values, marker="o", label=noise)
+            plt.hlines(base_avg_sum, xmin=min(pivot.index), xmax=max(pivot.index), linestyles="--", label="BaseAvgSUM")
             plt.title("AvgSUM (по списку) vs Noise Level — все шумы")
             plt.xlabel("Noise level (%)")
             plt.ylabel("AvgSUM")
             plt.xticks(sorted(pivot.index))
             plt.grid(True)
-            plt.legend(loc='best', fontsize='small')
+            plt.legend(loc="best", fontsize="small")
             combined_png = os.path.join(plots_dir, "avgsum_all_noises.png")
             plt.tight_layout()
             plt.savefig(combined_png)
@@ -564,8 +566,8 @@ class ToponymDialog(QDialog):
             for noise in pivot.columns:
                 plt.figure(figsize=(6, 4))
                 series = pivot[noise].reindex(sorted(pivot.index))
-                plt.plot(series.index, series.values, marker='o')
-                plt.hlines(base_avg_sum, xmin=min(pivot.index), xmax=max(pivot.index), linestyles='--')
+                plt.plot(series.index, series.values, marker="o")
+                plt.hlines(base_avg_sum, xmin=min(pivot.index), xmax=max(pivot.index), linestyles="--")
                 plt.title(f"AvgSUM vs Level — {noise}")
                 plt.xlabel("Noise level (%)")
                 plt.ylabel("AvgSUM")
@@ -577,18 +579,18 @@ class ToponymDialog(QDialog):
                 plt.close()
                 noise_pngs[noise] = png_file
 
-            delta_pivot = df_summary.pivot_table(index='Level', columns='Noise', values='Delta')
+            delta_pivot = df_summary.pivot_table(index="Level", columns="Noise", values="Delta")
             delta_pngs = {}
             plt.figure(figsize=(8, 5))
             for noise in delta_pivot.columns:
                 series = delta_pivot[noise].reindex(sorted(delta_pivot.index))
-                plt.plot(series.index, series.values, marker='o', label=noise)
+                plt.plot(series.index, series.values, marker="o", label=noise)
             plt.title("Delta (BaseAvgSUM - AvgSUM_noisy) — all noises")
             plt.xlabel("Noise level (%)")
             plt.ylabel("Delta")
             plt.xticks(sorted(delta_pivot.index))
             plt.grid(True)
-            plt.legend(loc='best', fontsize='small')
+            plt.legend(loc="best", fontsize="small")
             delta_combined_png = os.path.join(plots_dir, "delta_all_noises.png")
             plt.tight_layout()
             plt.savefig(delta_combined_png)
@@ -597,7 +599,7 @@ class ToponymDialog(QDialog):
             for noise in delta_pivot.columns:
                 plt.figure(figsize=(6, 4))
                 series = delta_pivot[noise].reindex(sorted(delta_pivot.index))
-                plt.plot(series.index, series.values, marker='o')
+                plt.plot(series.index, series.values, marker="o")
                 plt.title(f"Delta vs Level — {noise}")
                 plt.xlabel("Noise level (%)")
                 plt.ylabel("Delta")
@@ -610,15 +612,15 @@ class ToponymDialog(QDialog):
                 delta_pngs[noise] = png_file
 
             wb = load_workbook(save_path)
-            charts_name = 'Charts' if 'Charts' not in wb.sheetnames else f"Charts_{ts}"
+            charts_name = "Charts" if "Charts" not in wb.sheetnames else f"Charts_{ts}"
             ws = wb.create_sheet(title=charts_name)
 
             def insert_image(target_ws, img_path, cell):
                 with contextlib.suppress(Exception):
                     target_ws.add_image(XLImage(img_path), cell)
 
-            insert_image(ws, combined_png, 'A1')
-            insert_image(ws, delta_combined_png, 'A25')
+            insert_image(ws, combined_png, "A1")
+            insert_image(ws, delta_combined_png, "A25")
 
             for noise, png_path in noise_pngs.items():
                 sheet_nm = f"{noise}_chart"[:31]
@@ -628,9 +630,9 @@ class ToponymDialog(QDialog):
                     unique = f"{sheet_nm}_{idxn}" if len(sheet_nm) <= 27 else (sheet_nm[:27] + f"_{idxn}")
                     idxn += 1
                 wsn = wb.create_sheet(title=unique)
-                insert_image(wsn, png_path, 'A1')
+                insert_image(wsn, png_path, "A1")
                 if noise in delta_pngs:
-                    insert_image(wsn, delta_pngs[noise], 'A25')
+                    insert_image(wsn, delta_pngs[noise], "A25")
 
             wb.save(save_path)
 
@@ -663,7 +665,7 @@ class WordProcessingApp(QWidget):
             0: "D0: Без преобразований (сравнение без учета регистра)",
             1: "D1: Гласные и согласные (гласные заменяются на H)",
             2: "D2: Только согласные (гласные удаляются)",
-            3: "D3: Первые две согласные"
+            3: "D3: Первые две согласные",
         }
 
         self.transform_type = TransformModel.RAW
@@ -726,26 +728,25 @@ class WordProcessingApp(QWidget):
         model_group.addWidget(QLabel("Модель преобразования:"), 0, 0)
         self.transform_combo = QComboBox()
         self.transform_combo.setMinimumWidth(250)
-        self.transform_combo.addItems([
-            "D0: Без преобразований",
-            "D1: Гласные и согласные",
-            "D2: Только согласные",
-            "D3: Первые две согласные"
-        ])
+        self.transform_combo.addItems(
+            ["D0: Без преобразований", "D1: Гласные и согласные", "D2: Только согласные", "D3: Первые две согласные"]
+        )
         self.transform_combo.currentIndexChanged.connect(self.update_transform_type)
         model_group.addWidget(self.transform_combo, 0, 1)
 
         model_group.addWidget(QLabel("Метрика сравнения:"), 0, 2)
         self.metric_combo = QComboBox()
         self.metric_combo.setMinimumWidth(250)
-        self.metric_combo.addItems([
-            "Ratcliff Similarity",
-            "Longest Common Substring",
-            "Levenshtein Distance",
-            "Manhattan Distance",
-            "Euclidean Distance",
-            "Cosine Distance"
-        ])
+        self.metric_combo.addItems(
+            [
+                "Ratcliff Similarity",
+                "Longest Common Substring",
+                "Levenshtein Distance",
+                "Manhattan Distance",
+                "Euclidean Distance",
+                "Cosine Distance",
+            ]
+        )
         self.metric_combo.currentIndexChanged.connect(self.update_metric_type)
         model_group.addWidget(self.metric_combo, 0, 3)
         model_group.setColumnStretch(4, 1)
@@ -938,12 +939,18 @@ class WordProcessingApp(QWidget):
 
         if self.transform_type == TransformModel.FIRST_TWO_CONSONANTS:
             progress.setLabelText("Преобразование слов по модели D3...")
-            transformed_set1 = [self.dolgopolsky_transform(word, transform_type=TransformModel.FIRST_TWO_CONSONANTS) for word in self.words_set1]
-            transformed_set2 = [self.dolgopolsky_transform(word, transform_type=TransformModel.FIRST_TWO_CONSONANTS) for word in self.words_set2]
+            transformed_set1 = [
+                self.dolgopolsky_transform(word, transform_type=TransformModel.FIRST_TWO_CONSONANTS)
+                for word in self.words_set1
+            ]
+            transformed_set2 = [
+                self.dolgopolsky_transform(word, transform_type=TransformModel.FIRST_TWO_CONSONANTS)
+                for word in self.words_set2
+            ]
             progress.setValue(40)
             progress.setLabelText("Сравнение слов по модели D3...")
             d3 = compute_d3_metrics(transformed_set1, transformed_set2)
-            self.d3_metrics = {'S': d3.s_metric, 'M': d3.matches, 'N': d3.total_pairs}
+            self.d3_metrics = {"S": d3.s_metric, "M": d3.matches, "N": d3.total_pairs}
             self.matrix_area.setText(
                 f"Метрика S для D₃: {d3.s_metric:.4f}\n"
                 f"Совпадающие пары (M): {d3.matches}\n"
@@ -956,8 +963,12 @@ class WordProcessingApp(QWidget):
             return
 
         progress.setLabelText(f"Преобразование слов по модели {self.model_descriptions[self.transform_type]}...")
-        transformed_set1 = [self.dolgopolsky_transform(word, transform_type=self.transform_type) for word in self.words_set1]
-        transformed_set2 = [self.dolgopolsky_transform(word, transform_type=self.transform_type) for word in self.words_set2]
+        transformed_set1 = [
+            self.dolgopolsky_transform(word, transform_type=self.transform_type) for word in self.words_set1
+        ]
+        transformed_set2 = [
+            self.dolgopolsky_transform(word, transform_type=self.transform_type) for word in self.words_set2
+        ]
         progress.setValue(30)
         progress.setLabelText("Вычисление матрицы сходства/расстояний...")
 
@@ -967,26 +978,20 @@ class WordProcessingApp(QWidget):
         progress.setValue(50)
         progress.setLabelText("Сортировка матрицы и построение словаря...")
 
-        sorted_matrices = sort_matrices(
-            self.last_matrix, self.extra_matrix, is_similarity_metric(self.metric_type)
-        )
+        sorted_matrices = sort_matrices(self.last_matrix, self.extra_matrix, is_similarity_metric(self.metric_type))
         self.row_indices = sorted_matrices.row_indices
         self.sorted_indices = sorted_matrices.sorted_indices
         self.sorted_matrix = sorted_matrices.sorted_matrix
         self.sorted_extra_matrix = sorted_matrices.sorted_extra_matrix
 
-        stats = compute_matrix_statistics(
-            self.last_matrix, self.sorted_matrix, is_similarity_metric(self.metric_type)
-        )
+        stats = compute_matrix_statistics(self.last_matrix, self.sorted_matrix, is_similarity_metric(self.metric_type))
         avg_value = stats.avg_value
         avg_row_stat = stats.avg_row_stat
         avg_col_stat = stats.avg_col_stat
         var_matrix = stats.var_matrix
         var_row = stats.var_row
         var_col = stats.var_col
-        avg_col_sorted_text = "\n".join(
-            f"Столбец {i + 1}: {value:.2f}" for i, value in enumerate(stats.avg_col_sorted)
-        )
+        avg_col_sorted_text = "\n".join(f"Столбец {i + 1}: {value:.2f}" for i, value in enumerate(stats.avg_col_sorted))
 
         metric_name = self.metric_combo.currentText()
         results_text = (
@@ -1010,9 +1015,9 @@ class WordProcessingApp(QWidget):
             top_n=10,
         )
 
-        self.dictionary_area.setText("\n".join(
-            f"{entry['Слово A']} - {entry['Слово B']}: {entry['Значение']:.6f}" for entry in self.dictionary
-        ))
+        self.dictionary_area.setText(
+            "\n".join(f"{entry['Слово A']} - {entry['Слово B']}: {entry['Значение']:.6f}" for entry in self.dictionary)
+        )
         progress.setValue(100)
         progress.close()
         self.enable_all_buttons()
@@ -1028,9 +1033,7 @@ class WordProcessingApp(QWidget):
         self.export_complex_dict_button.setEnabled(not is_d3)
 
     def create_similarity_matrix(self, list1, list2):
-        coeff_matrix, extra_matrix = build_similarity_matrices(
-            list1, list2, self.metric_type, self.russian_alphabet
-        )
+        coeff_matrix, extra_matrix = build_similarity_matrices(list1, list2, self.metric_type, self.russian_alphabet)
         self.extra_matrix = extra_matrix
         return coeff_matrix
 
@@ -1062,9 +1065,7 @@ class WordProcessingApp(QWidget):
         progress = self.create_progress_dialog("Экспорт в Excel", "Экспорт в Excel...")
         index_labels = [f"{word}:{self.dolgopolsky_transform(word, self.transform_type)}" for word in self.words_set1]
         column_labels = [f"{word}:{self.dolgopolsky_transform(word, self.transform_type)}" for word in self.words_set2]
-        write_matrix_excel(
-            file_path, self.last_matrix, index_labels, column_labels, sheet_name="Матрица"
-        )
+        write_matrix_excel(file_path, self.last_matrix, index_labels, column_labels, sheet_name="Матрица")
         progress.setValue(100)
         progress.close()
 
@@ -1136,12 +1137,8 @@ class WordProcessingApp(QWidget):
             return
 
         progress = self.create_progress_dialog("Экспорт в Word", "Экспорт в Word...")
-        stats = compute_matrix_statistics(
-            self.last_matrix, self.sorted_matrix, is_similarity_metric(self.metric_type)
-        )
-        export_matrix_report_to_word(
-            file_path, self.metric_combo.currentText(), self.last_matrix, stats
-        )
+        stats = compute_matrix_statistics(self.last_matrix, self.sorted_matrix, is_similarity_metric(self.metric_type))
+        export_matrix_report_to_word(file_path, self.metric_combo.currentText(), self.last_matrix, stats)
         progress.setValue(100)
         progress.close()
 
@@ -1185,7 +1182,11 @@ class WordProcessingApp(QWidget):
         for n in n_values:
             matrix_subset = self.last_matrix[:n, :]
             avg_field_list.append(np.mean(matrix_subset))
-            row_vals = np.max(matrix_subset, axis=1) if is_similarity_metric(self.metric_type) else np.min(matrix_subset, axis=1)
+            row_vals = (
+                np.max(matrix_subset, axis=1)
+                if is_similarity_metric(self.metric_type)
+                else np.min(matrix_subset, axis=1)
+            )
             avg_row_stat_list.append(np.mean(row_vals))
 
         plt.figure(figsize=(10, 6))
@@ -1303,15 +1304,23 @@ class WordProcessingApp(QWidget):
 
             if self.chk_avg.isChecked() and self.history_metrics:
                 plt.plot(
-                    self.repl_counts, self.history_metrics,
-                    marker='o', linestyle='-', linewidth=2, label='Среднее по матрице'
+                    self.repl_counts,
+                    self.history_metrics,
+                    marker="o",
+                    linestyle="-",
+                    linewidth=2,
+                    label="Среднее по матрице",
                 )
                 plotted = True
 
             if self.chk_max.isChecked() and self.history_max:
                 plt.plot(
-                    self.repl_counts, self.history_max,
-                    marker='s', linestyle='--', linewidth=2, label='Среднее от максимумов'
+                    self.repl_counts,
+                    self.history_max,
+                    marker="s",
+                    linestyle="--",
+                    linewidth=2,
+                    label="Среднее от максимумов",
                 )
                 plotted = True
 
@@ -1330,7 +1339,7 @@ class WordProcessingApp(QWidget):
             plt.show(block=False)
             plt.pause(0.01)
 
-            if not hasattr(self, '_active_figures'):
+            if not hasattr(self, "_active_figures"):
                 self._active_figures = []
             self._active_figures.append(fig)
 

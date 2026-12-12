@@ -77,9 +77,7 @@ def test_build_dictionary_uses_top_n_and_permutations():
     row_indices = np.array([1, 0])
     sorted_indices = np.array([[2, 1, 0], [0, 1, 2]])
 
-    dictionary = build_dictionary(
-        words_a, words_b, sorted_matrix, row_indices, sorted_indices, top_n=2
-    )
+    dictionary = build_dictionary(words_a, words_b, sorted_matrix, row_indices, sorted_indices, top_n=2)
 
     assert len(dictionary) == 4
     assert dictionary[0] == {"Слово A": "a2", "Слово B": "b3", "Значение": 0.9}

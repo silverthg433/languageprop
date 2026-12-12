@@ -44,10 +44,7 @@ def build_matrix_dataframe(
 ) -> pd.DataFrame:
     """Format a numeric matrix as a six-decimal string table."""
 
-    matrix_data = [
-        [f"{matrix[i, j]:.6f}" for j in range(matrix.shape[1])]
-        for i in range(matrix.shape[0])
-    ]
+    matrix_data = [[f"{matrix[i, j]:.6f}" for j in range(matrix.shape[1])] for i in range(matrix.shape[0])]
     return pd.DataFrame(matrix_data, index=index_labels, columns=column_labels)
 
 
@@ -100,9 +97,7 @@ def build_complex_dictionary_dataframe(
 ) -> pd.DataFrame:
     """Compute the multi-metric top-N dictionary for every A word."""
 
-    transformed_b_list = [
-        (word_b, transform_fn(word_b, transform_type)) for word_b in words_b
-    ]
+    transformed_b_list = [(word_b, transform_fn(word_b, transform_type)) for word_b in words_b]
 
     complex_rows: list[dict[str, Any]] = []
     for word_a in words_a:
@@ -125,9 +120,7 @@ def build_complex_dictionary_dataframe(
                 5: cos_dist,
             }
             primary_val = metric_map.get(primary_metric, 0.0)
-            candidates.append(
-                (word_b, ro_coef, lcs_coef, lev_dist, man_dist, euc_dist, cos_dist, primary_val)
-            )
+            candidates.append((word_b, ro_coef, lcs_coef, lev_dist, man_dist, euc_dist, cos_dist, primary_val))
 
         reverse_sort = primary_metric < 2
         candidates_sorted = sorted(candidates, key=lambda x: x[7], reverse=reverse_sort)
@@ -158,9 +151,7 @@ def write_matrix_excel(
 ) -> str:
     """Write a matrix to an ``.xlsx`` sheet."""
 
-    build_matrix_dataframe(matrix, index_labels, column_labels).to_excel(
-        file_path, sheet_name=sheet_name
-    )
+    build_matrix_dataframe(matrix, index_labels, column_labels).to_excel(file_path, sheet_name=sheet_name)
     return file_path
 
 
@@ -175,9 +166,9 @@ def write_dictionary_excel(
 ) -> str:
     """Write the top-N dictionary to an ``.xlsx`` sheet."""
 
-    build_dictionary_dataframe(
-        words_a, words_b, sorted_matrix, row_indices, sorted_indices, top_n
-    ).to_excel(file_path, sheet_name="Словарь", index=False)
+    build_dictionary_dataframe(words_a, words_b, sorted_matrix, row_indices, sorted_indices, top_n).to_excel(
+        file_path, sheet_name="Словарь", index=False
+    )
     return file_path
 
 

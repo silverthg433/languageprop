@@ -60,7 +60,7 @@ class SearchWorker(QThread):
             candidates_layer1 = fast_filter(
                 self.toponym,
                 self.dictionary,
-                self.params.get('min_word_length', 3),
+                self.params.get("min_word_length", 3),
             )
             self.progress.emit(20)
 
@@ -71,9 +71,9 @@ class SearchWorker(QThread):
             candidates_layer2 = ro_filter(
                 self.toponym,
                 candidates_layer1,
-                ro_threshold=self.params.get('ro_threshold', 0.7),
-                max_candidates=self.params.get('max_layer2_candidates', 10000000),
-                transform_type=self.params.get('transform_type', 0),
+                ro_threshold=self.params.get("ro_threshold", 0.7),
+                max_candidates=self.params.get("max_layer2_candidates", 10000000),
+                transform_type=self.params.get("transform_type", 0),
             )
             self.progress.emit(60)
 
@@ -84,22 +84,22 @@ class SearchWorker(QThread):
             final_results = multimetric_analysis(
                 self.toponym,
                 candidates_layer2,
-                top_n=self.params.get('top_n', 50),
-                transform_type=self.params.get('transform_type', 0),
-                use_rating_filter=self.params.get('use_rating_filter', False),
-                rating_threshold=self.params.get('rating_threshold', 2.0),
+                top_n=self.params.get("top_n", 50),
+                transform_type=self.params.get("transform_type", 0),
+                use_rating_filter=self.params.get("use_rating_filter", False),
+                rating_threshold=self.params.get("rating_threshold", 2.0),
                 progress_callback=lambda i, total: self.progress.emit(60 + int(30 * i / total)),
                 should_cancel=lambda: self.cancelled,
             )
             self.progress.emit(90)
 
-            if self.params.get('exclude_similar', True):
+            if self.params.get("exclude_similar", True):
                 self.status.emit("Исключение похожих кандидатов...")
                 final_results = exclude_similar_candidates(final_results)
 
-            if self.params.get('use_rating_filter', False):
-                rating_threshold = self.params.get('rating_threshold', 2.0)
-                final_results = [r for r in final_results if r['rating'] >= rating_threshold]
+            if self.params.get("use_rating_filter", False):
+                rating_threshold = self.params.get("rating_threshold", 2.0)
+                final_results = [r for r in final_results if r["rating"] >= rating_threshold]
                 self.status.emit(f"Фильтрация по рейтингу ≥ {rating_threshold}...")
 
             self.progress.emit(100)
@@ -190,12 +190,14 @@ class BatchSearcherDialog(QDialog):
         quick_setup_layout.addWidget(QLabel("Быстрая настройка:"))
 
         self.quick_setup_combo = QComboBox()
-        self.quick_setup_combo.addItems([
-            "Стандартный поиск (RO ≥ 0.7)",
-            "Широкий поиск (RO ≥ 0.5)",
-            "Строгий поиск (RO ≥ 0.8)",
-            "Только точные совпадения"
-        ])
+        self.quick_setup_combo.addItems(
+            [
+                "Стандартный поиск (RO ≥ 0.7)",
+                "Широкий поиск (RO ≥ 0.5)",
+                "Строгий поиск (RO ≥ 0.8)",
+                "Только точные совпадения",
+            ]
+        )
         self.quick_setup_combo.currentIndexChanged.connect(self.apply_quick_setup)
         quick_setup_layout.addWidget(self.quick_setup_combo)
 
@@ -221,12 +223,14 @@ class BatchSearcherDialog(QDialog):
 
         params_layout.addWidget(QLabel("Модель:"), 2, 0)
         self.model_combo = QComboBox()
-        self.model_combo.addItems([
-            "D0: Без преобразований",
-            "D1: Гласные -> H (Долгопольский)",
-            "D2: Только согласные",
-            "D3: Первые две согласные"
-        ])
+        self.model_combo.addItems(
+            [
+                "D0: Без преобразований",
+                "D1: Гласные -> H (Долгопольский)",
+                "D2: Только согласные",
+                "D3: Первые две согласные",
+            ]
+        )
         params_layout.addWidget(self.model_combo, 2, 1)
 
         params_layout.addWidget(QLabel("Мин. длина слова:"), 0, 2)
@@ -369,25 +373,24 @@ class BatchSearcherDialog(QDialog):
         self.setLayout(outer)
 
     def _read_tabular_or_text(self, file_path):
-        if file_path.endswith('.xlsx'):
+        if file_path.endswith(".xlsx"):
             return pd.read_excel(file_path, header=None)
-        if file_path.endswith('.csv'):
+        if file_path.endswith(".csv"):
             try:
-                return pd.read_csv(file_path, header=None, encoding='utf-8')
+                return pd.read_csv(file_path, header=None, encoding="utf-8")
             except UnicodeDecodeError:
-                return pd.read_csv(file_path, header=None, encoding='cp1251')
-        with open(file_path, encoding='utf-8') as f:
+                return pd.read_csv(file_path, header=None, encoding="cp1251")
+        with open(file_path, encoding="utf-8") as f:
             lines = f.readlines()
         words = []
         for line in lines:
-            line_words = re.split(r'[\s,\t;]+', line.strip())
+            line_words = re.split(r"[\s,\t;]+", line.strip())
             words.extend([w for w in line_words if w])
         return pd.DataFrame(words)
 
     def load_dictionary(self):
         file_path, _ = QFileDialog.getOpenFileName(
-            self, "Загрузить словарь", "",
-            "Excel Files (*.xlsx);;CSV Files (*.csv);;Text Files (*.txt)"
+            self, "Загрузить словарь", "", "Excel Files (*.xlsx);;CSV Files (*.csv);;Text Files (*.txt)"
         )
         if not file_path:
             return
@@ -397,7 +400,8 @@ class BatchSearcherDialog(QDialog):
             has_translations = self.translation_check.isChecked()
             self.log_text.append(
                 "Режим: загрузка слов с переводами (два столбца)"
-                if has_translations else "Режим: загрузка только слов (один столбец)"
+                if has_translations
+                else "Режим: загрузка только слов (один столбец)"
             )
 
             df = self._read_tabular_or_text(file_path)
@@ -446,7 +450,7 @@ class BatchSearcherDialog(QDialog):
         avg_length = np.mean(word_lengths)
         min_length = min(word_lengths)
         max_length = max(word_lengths)
-        unique_chars = set(''.join(self.dictionary).lower())
+        unique_chars = set("".join(self.dictionary).lower())
         examples = ", ".join(self.dictionary[:2])
 
         stats = f"""
@@ -487,8 +491,7 @@ class BatchSearcherDialog(QDialog):
 
     def load_toponyms(self):
         file_path, _ = QFileDialog.getOpenFileName(
-            self, "Загрузить список топонимов", "",
-            "Excel Files (*.xlsx);;CSV Files (*.csv);;Text Files (*.txt)"
+            self, "Загрузить список топонимов", "", "Excel Files (*.xlsx);;CSV Files (*.csv);;Text Files (*.txt)"
         )
         if not file_path:
             return
@@ -502,7 +505,7 @@ class BatchSearcherDialog(QDialog):
             seen = set()
 
             for toponym in raw_toponyms:
-                cleaned = ' '.join(toponym.strip().split())
+                cleaned = " ".join(toponym.strip().split())
                 if cleaned:
                     toponym_lower = cleaned.lower()
                     if toponym_lower not in seen:
@@ -536,7 +539,7 @@ class BatchSearcherDialog(QDialog):
         Статистика топонимов:
         • Всего топонимов: {total_toponyms}
         • Длина: мин={min_length}, средн={avg_length:.1f}, макс={max_length}
-        • Первые 5: {', '.join(self.toponyms[:5])}
+        • Первые 5: {", ".join(self.toponyms[:5])}
         """
 
         current_stats = self.stats_text.toPlainText()
@@ -553,8 +556,7 @@ class BatchSearcherDialog(QDialog):
         info_text = (
             f"Информация о топонимах:\n\n"
             f"Количество топонимов: {len(self.toponyms)}\n\n"
-            f"Первые 20 топонимов:\n"
-            + "\n".join(f"{i + 1}. {toponym}" for i, toponym in enumerate(self.toponyms[:20]))
+            f"Первые 20 топонимов:\n" + "\n".join(f"{i + 1}. {toponym}" for i, toponym in enumerate(self.toponyms[:20]))
         )
         if len(self.toponyms) > 20:
             info_text += f"\n\n... и еще {len(self.toponyms) - 20} топонимов"
@@ -566,7 +568,7 @@ class BatchSearcherDialog(QDialog):
             {"ro": 0.7, "top_n": 20, "model": 0},
             {"ro": 0.5, "top_n": 30, "model": 0},
             {"ro": 0.8, "top_n": 10, "model": 0},
-            {"ro": 0.9, "top_n": 5, "model": 1}
+            {"ro": 0.9, "top_n": 5, "model": 1},
         ]
         if 0 <= index < len(setups):
             setup = setups[index]
@@ -610,8 +612,7 @@ class BatchSearcherDialog(QDialog):
         self.log_text.append(f"• Топонимов для обработки: {len(self.toponyms)}")
         self.log_text.append(f"• Словарь: {len(self.dictionary)} слов")
         self.log_text.append(
-            f"• Параметры: RO ≥ {self.ro_threshold.value()}, "
-            f"результатов на топоним: {self.top_n_spin.value()}"
+            f"• Параметры: RO ≥ {self.ro_threshold.value()}, результатов на топоним: {self.top_n_spin.value()}"
         )
         if self.use_rating_filter_check.isChecked():
             self.log_text.append(f"• Фильтр по рейтингу: ≥ {self.rating_threshold.value()}")
@@ -633,14 +634,14 @@ class BatchSearcherDialog(QDialog):
         )
 
         params = {
-            'ro_threshold': self.ro_threshold.value(),
-            'min_word_length': self.min_word_length.value(),
-            'transform_type': self.model_combo.currentIndex(),
-            'top_n': self.top_n_spin.value(),
-            'max_layer2_candidates': self.max_candidates.value(),
-            'exclude_similar': self.exclude_similar_check.isChecked(),
-            'use_rating_filter': self.use_rating_filter_check.isChecked(),
-            'rating_threshold': self.rating_threshold.value()
+            "ro_threshold": self.ro_threshold.value(),
+            "min_word_length": self.min_word_length.value(),
+            "transform_type": self.model_combo.currentIndex(),
+            "top_n": self.top_n_spin.value(),
+            "max_layer2_candidates": self.max_candidates.value(),
+            "exclude_similar": self.exclude_similar_check.isChecked(),
+            "use_rating_filter": self.use_rating_filter_check.isChecked(),
+            "rating_threshold": self.rating_threshold.value(),
         }
 
         worker = SearchWorker(current_toponym, self.dictionary, params)
@@ -658,29 +659,29 @@ class BatchSearcherDialog(QDialog):
     def update_current_status(self, message):
         if 0 <= self.current_search_index < len(self.toponyms):
             top = self.toponyms[self.current_search_index]
-            self.status_label.setText(
-                f"[{self.current_search_index + 1}/{len(self.toponyms)}] '{top}' — {message}"
-            )
+            self.status_label.setText(f"[{self.current_search_index + 1}/{len(self.toponyms)}] '{top}' — {message}")
 
     def on_single_search_finished(self, results):
         current_toponym = self.toponyms[self.current_search_index]
         transform_type = self.model_combo.currentIndex()
         toponym_transformed = dolgopolsky_transform(current_toponym, transform_type)
 
-        self.all_results.append({
-            'toponym': current_toponym,
-            'toponym_transformed': toponym_transformed,
-            'results': results,
-            'timestamp': time.strftime("%Y-%m-%d %H:%M:%S"),
-            'transform_type': transform_type
-        })
+        self.all_results.append(
+            {
+                "toponym": current_toponym,
+                "toponym_transformed": toponym_transformed,
+                "results": results,
+                "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "transform_type": transform_type,
+            }
+        )
 
         self.overall_progress.setValue(self.current_search_index + 1)
 
         found_count = len(results)
         if found_count > 0:
-            best_match = results[0]['word']
-            best_rating = results[0]['rating']
+            best_match = results[0]["word"]
+            best_rating = results[0]["rating"]
             self.log_text.append(
                 f"✓ Завершено: '{current_toponym}' → найдено {found_count} кандидатов "
                 f"(лучший: {best_match}, рейтинг: {best_rating:.3f})"
@@ -755,12 +756,12 @@ class BatchSearcherDialog(QDialog):
         total_toponyms = len(self.toponyms)
         processed = len(self.all_results)
         total_candidates = self.get_total_candidates()
-        toponyms_with_results = sum(1 for r in self.all_results if r['results'])
+        toponyms_with_results = sum(1 for r in self.all_results if r["results"])
         toponyms_without_results = processed - toponyms_with_results
 
         best_matches = []
         for result in self.all_results[:5]:
-            if result['results']:
+            if result["results"]:
                 best_matches.append(
                     f"{result['toponym']} → {result['results'][0]['word']} (рейтинг: {result['results'][0]['rating']:.3f})"
                 )
@@ -782,7 +783,7 @@ class BatchSearcherDialog(QDialog):
         self.stats_text.setPlainText(stats.strip())
 
     def get_total_candidates(self):
-        return sum(len(result['results']) for result in self.all_results)
+        return sum(len(result["results"]) for result in self.all_results)
 
     def start_timer(self):
         if self.timer is None:
@@ -808,93 +809,108 @@ class BatchSearcherDialog(QDialog):
         if not self.all_results:
             return
 
-        file_path, _ = QFileDialog.getSaveFileName(
-            self, "Экспорт всех результатов", "", "Excel Files (*.xlsx)"
-        )
+        file_path, _ = QFileDialog.getSaveFileName(self, "Экспорт всех результатов", "", "Excel Files (*.xlsx)")
         if not file_path:
             return
 
         try:
             all_data = []
             for batch_result in self.all_results:
-                toponym = batch_result['toponym']
-                for i, result in enumerate(batch_result['results']):
-                    translation = self.translations.get(result['word'].lower(), "")
-                    all_data.append({
-                        'Топоним': toponym,
-                        'Топоним_преобразованный': batch_result['toponym_transformed'],
-                        'Ранг': i + 1,
-                        'Слово': result['word'],
-                        'Слово_преобразованное': result['transformed'],
-                        'Перевод': translation,
-                        'RO': result['ro'],
-                        'LCS2': result['lcs2'],
-                        'LEV': result['lev'],
-                        'Рейтинг': result['rating'],
-                        'Соотношение_длин': result['length_ratio'],
-                        'Общих_букв': result['common_chars'],
-                    })
+                toponym = batch_result["toponym"]
+                for i, result in enumerate(batch_result["results"]):
+                    translation = self.translations.get(result["word"].lower(), "")
+                    all_data.append(
+                        {
+                            "Топоним": toponym,
+                            "Топоним_преобразованный": batch_result["toponym_transformed"],
+                            "Ранг": i + 1,
+                            "Слово": result["word"],
+                            "Слово_преобразованное": result["transformed"],
+                            "Перевод": translation,
+                            "RO": result["ro"],
+                            "LCS2": result["lcs2"],
+                            "LEV": result["lev"],
+                            "Рейтинг": result["rating"],
+                            "Соотношение_длин": result["length_ratio"],
+                            "Общих_букв": result["common_chars"],
+                        }
+                    )
 
             df = pd.DataFrame(all_data)
 
-            params_df = pd.DataFrame({
-                'Параметр': [
-                    'Порог RO', 'Результатов на топоним', 'Модель',
-                    'Мин. длина слова', 'Макс. кандидатов', 'Исключать похожие',
-                    'Фильтр по рейтингу', 'Порог рейтинга'
-                ],
-                'Значение': [
-                    self.ro_threshold.value(),
-                    self.top_n_spin.value(),
-                    self.model_combo.currentText(),
-                    self.min_word_length.value(),
-                    self.max_candidates.value(),
-                    'Да' if self.exclude_similar_check.isChecked() else 'Нет',
-                    'Да' if self.use_rating_filter_check.isChecked() else 'Нет',
-                    self.rating_threshold.value() if self.use_rating_filter_check.isChecked() else 'Не применялся'
-                ]
-            })
+            params_df = pd.DataFrame(
+                {
+                    "Параметр": [
+                        "Порог RO",
+                        "Результатов на топоним",
+                        "Модель",
+                        "Мин. длина слова",
+                        "Макс. кандидатов",
+                        "Исключать похожие",
+                        "Фильтр по рейтингу",
+                        "Порог рейтинга",
+                    ],
+                    "Значение": [
+                        self.ro_threshold.value(),
+                        self.top_n_spin.value(),
+                        self.model_combo.currentText(),
+                        self.min_word_length.value(),
+                        self.max_candidates.value(),
+                        "Да" if self.exclude_similar_check.isChecked() else "Нет",
+                        "Да" if self.use_rating_filter_check.isChecked() else "Нет",
+                        self.rating_threshold.value() if self.use_rating_filter_check.isChecked() else "Не применялся",
+                    ],
+                }
+            )
 
-            stats_df = pd.DataFrame({
-                'Метрика': [
-                    'Всего топонимов', 'Обработано топонимов',
-                    'Топонимов с результатами', 'Всего кандидатов',
-                    'Среднее кандидатов на топоним', 'Затраченное время'
-                ],
-                'Значение': [
-                    len(self.toponyms),
-                    len(self.all_results),
-                    sum(1 for r in self.all_results if r['results']),
-                    len(all_data),
-                    len(all_data) / max(len(self.all_results), 1),
-                    self.format_time(self.elapsed_time)
-                ]
-            })
+            stats_df = pd.DataFrame(
+                {
+                    "Метрика": [
+                        "Всего топонимов",
+                        "Обработано топонимов",
+                        "Топонимов с результатами",
+                        "Всего кандидатов",
+                        "Среднее кандидатов на топоним",
+                        "Затраченное время",
+                    ],
+                    "Значение": [
+                        len(self.toponyms),
+                        len(self.all_results),
+                        sum(1 for r in self.all_results if r["results"]),
+                        len(all_data),
+                        len(all_data) / max(len(self.all_results), 1),
+                        self.format_time(self.elapsed_time),
+                    ],
+                }
+            )
 
-            with pd.ExcelWriter(file_path, engine='openpyxl') as writer:
-                df.to_excel(writer, sheet_name='Результаты', index=False)
-                params_df.to_excel(writer, sheet_name='Параметры', index=False)
-                stats_df.to_excel(writer, sheet_name='Статистика', index=False)
+            with pd.ExcelWriter(file_path, engine="openpyxl") as writer:
+                df.to_excel(writer, sheet_name="Результаты", index=False)
+                params_df.to_excel(writer, sheet_name="Параметры", index=False)
+                stats_df.to_excel(writer, sheet_name="Статистика", index=False)
 
                 summary_data = []
                 for batch_result in self.all_results:
-                    summary_data.append({
-                        'Топоним': batch_result['toponym'],
-                        'Найдено_кандидатов': len(batch_result['results']),
-                        'Лучший_кандидат': batch_result['results'][0]['word'] if batch_result['results'] else '—',
-                        'Рейтинг_лучшего': batch_result['results'][0]['rating'] if batch_result['results'] else 0
-                    })
+                    summary_data.append(
+                        {
+                            "Топоним": batch_result["toponym"],
+                            "Найдено_кандидатов": len(batch_result["results"]),
+                            "Лучший_кандидат": batch_result["results"][0]["word"] if batch_result["results"] else "—",
+                            "Рейтинг_лучшего": batch_result["results"][0]["rating"] if batch_result["results"] else 0,
+                        }
+                    )
 
                 if summary_data:
-                    pd.DataFrame(summary_data).to_excel(writer, sheet_name='Сводка', index=False)
+                    pd.DataFrame(summary_data).to_excel(writer, sheet_name="Сводка", index=False)
 
             self.log_text.append(f"✓ Результаты экспортированы в: {file_path}")
             QMessageBox.information(
-                self, "Успех",
+                self,
+                "Успех",
                 f"Все результаты успешно экспортированы!\n\n"
                 f"Файл: {file_path}\n"
                 f"Записей: {len(all_data)}\n"
-                f"Топонимов: {len(self.all_results)}"
+                f"Топонимов: {len(self.all_results)}",
             )
 
         except Exception as e:
@@ -914,12 +930,12 @@ class BatchSearcherDialog(QDialog):
 
             layout = QVBoxLayout()
 
-            transform_type = self.all_results[0].get('transform_type', 0) if self.all_results else 0
+            transform_type = self.all_results[0].get("transform_type", 0) if self.all_results else 0
             model_names = {
                 0: "D0: без преобразований",
                 1: "D1: гласные → H",
                 2: "D2: только согласные",
-                3: "D3: первые две согласные"
+                3: "D3: первые две согласные",
             }
             model_label = QLabel(f"Модель Долгопольского: {model_names.get(transform_type, 'неизвестно')}")
             model_label.setStyleSheet("font-weight: bold; color: #33415c;")
@@ -975,15 +991,15 @@ class BatchSearcherDialog(QDialog):
             def get_combined_results():
                 combined_results = []
                 for batch_result in self.all_results:
-                    toponym = batch_result['toponym']
-                    toponym_transformed = batch_result['toponym_transformed']
-                    for i, result in enumerate(batch_result['results']):
+                    toponym = batch_result["toponym"]
+                    toponym_transformed = batch_result["toponym_transformed"]
+                    for i, result in enumerate(batch_result["results"]):
                         item = result.copy()
-                        item['toponym'] = toponym
-                        item['toponym_transformed'] = toponym_transformed
-                        item['original_rank'] = i + 1
+                        item["toponym"] = toponym
+                        item["toponym_transformed"] = toponym_transformed
+                        item["original_rank"] = i + 1
                         combined_results.append(item)
-                combined_results.sort(key=lambda x: x['rating'], reverse=True)
+                combined_results.sort(key=lambda x: x["rating"], reverse=True)
                 return combined_results
 
             def update_filtered_results():
@@ -997,25 +1013,31 @@ class BatchSearcherDialog(QDialog):
                     showing_all_results = False
                     if data_index is None or data_index >= len(self.all_results):
                         return
-                    all_results = self.all_results[data_index]['results']
+                    all_results = self.all_results[data_index]["results"]
 
                 if search_filter:
                     filtered = []
                     for result in all_results:
-                        word_match = search_filter in result['word'].lower()
-                        translation = self.translations.get(result['word'].lower(), "")
+                        word_match = search_filter in result["word"].lower()
+                        translation = self.translations.get(result["word"].lower(), "")
                         translation_match = search_filter in translation.lower() if translation else False
-                        transformed_match = search_filter in result.get('transformed', '').lower()
+                        transformed_match = search_filter in result.get("transformed", "").lower()
                         toponym_match = (
-                            search_filter in result.get('toponym', '').lower()
-                            or search_filter in result.get('toponym_transformed', '').lower()
-                        ) if showing_all_results else False
+                            (
+                                search_filter in result.get("toponym", "").lower()
+                                or search_filter in result.get("toponym_transformed", "").lower()
+                            )
+                            if showing_all_results
+                            else False
+                        )
 
                         if word_match or translation_match or transformed_match or toponym_match:
                             filtered.append(result)
 
                     current_filtered_results = filtered
-                    filter_text = f"Найдено {len(filtered)} из {len(all_results)} результатов по запросу: '{search_filter}'"
+                    filter_text = (
+                        f"Найдено {len(filtered)} из {len(all_results)} результатов по запросу: '{search_filter}'"
+                    )
                     if showing_all_results:
                         filter_text += " (режим: Все топонимы)"
                     filter_info_label.setText(filter_text)
@@ -1023,7 +1045,9 @@ class BatchSearcherDialog(QDialog):
                 else:
                     current_filtered_results = all_results
                     if showing_all_results:
-                        filter_text = f"Все результаты ({len(all_results)} записей из {len(self.all_results)} топонимов)"
+                        filter_text = (
+                            f"Все результаты ({len(all_results)} записей из {len(self.all_results)} топонимов)"
+                        )
                     else:
                         filter_text = "Все результаты"
                     filter_info_label.setText(filter_text)
@@ -1036,19 +1060,38 @@ class BatchSearcherDialog(QDialog):
 
                 if showing_all_results:
                     results_table.setColumnCount(12)
-                    results_table.setHorizontalHeaderLabels([
-                        "Топоним (исходный)", "Топоним (преобразованный)", "Ранг",
-                        "Слово (исходный)", "Слово (преобразованный)", "Перевод",
-                        "RO", "LCS2", "LEV", "Рейтинг",
-                        "Соотношение длин", "Общих букв"
-                    ])
+                    results_table.setHorizontalHeaderLabels(
+                        [
+                            "Топоним (исходный)",
+                            "Топоним (преобразованный)",
+                            "Ранг",
+                            "Слово (исходный)",
+                            "Слово (преобразованный)",
+                            "Перевод",
+                            "RO",
+                            "LCS2",
+                            "LEV",
+                            "Рейтинг",
+                            "Соотношение длин",
+                            "Общих букв",
+                        ]
+                    )
                 else:
                     results_table.setColumnCount(10)
-                    results_table.setHorizontalHeaderLabels([
-                        "Ранг", "Слово (исходный)", "Слово (преобразованный)", "Перевод",
-                        "RO", "LCS2", "LEV", "Рейтинг",
-                        "Соотношение длин", "Общих букв"
-                    ])
+                    results_table.setHorizontalHeaderLabels(
+                        [
+                            "Ранг",
+                            "Слово (исходный)",
+                            "Слово (преобразованный)",
+                            "Перевод",
+                            "RO",
+                            "LCS2",
+                            "LEV",
+                            "Рейтинг",
+                            "Соотношение длин",
+                            "Общих букв",
+                        ]
+                    )
 
                 results_table.setRowCount(len(current_filtered_results))
                 header = results_table.horizontalHeader()
@@ -1061,22 +1104,22 @@ class BatchSearcherDialog(QDialog):
                     header.setSectionResizeMode(3, QHeaderView.Stretch)
 
                 for i, result in enumerate(current_filtered_results):
-                    translation = self.translations.get(result['word'].lower(), "")
+                    translation = self.translations.get(result["word"].lower(), "")
                     if showing_all_results:
-                        toponym_item = QTableWidgetItem(result['toponym'])
-                        toponym_tr_item = QTableWidgetItem(result.get('toponym_transformed', ''))
-                        word_item = QTableWidgetItem(result['word'])
-                        word_tr_item = QTableWidgetItem(result.get('transformed', ''))
+                        toponym_item = QTableWidgetItem(result["toponym"])
+                        toponym_tr_item = QTableWidgetItem(result.get("toponym_transformed", ""))
+                        word_item = QTableWidgetItem(result["word"])
+                        word_tr_item = QTableWidgetItem(result.get("transformed", ""))
                         trans_item = QTableWidgetItem(translation)
 
                         if search_filter:
-                            if search_filter in result['toponym'].lower():
+                            if search_filter in result["toponym"].lower():
                                 toponym_item.setBackground(Qt.yellow)
-                            if search_filter in result.get('toponym_transformed', '').lower():
+                            if search_filter in result.get("toponym_transformed", "").lower():
                                 toponym_tr_item.setBackground(Qt.yellow)
-                            if search_filter in result['word'].lower():
+                            if search_filter in result["word"].lower():
                                 word_item.setBackground(Qt.yellow)
-                            if search_filter in result.get('transformed', '').lower():
+                            if search_filter in result.get("transformed", "").lower():
                                 word_tr_item.setBackground(Qt.yellow)
                             if translation and search_filter in translation.lower():
                                 trans_item.setBackground(Qt.yellow)
@@ -1092,21 +1135,21 @@ class BatchSearcherDialog(QDialog):
                         results_table.setItem(i, 8, QTableWidgetItem(f"{result['lev']:.3f}"))
                         results_table.setItem(i, 9, QTableWidgetItem(f"{result['rating']:.3f}"))
                         results_table.setItem(i, 10, QTableWidgetItem(f"{result['length_ratio']:.2f}"))
-                        results_table.setItem(i, 11, QTableWidgetItem(str(result['common_chars'])))
+                        results_table.setItem(i, 11, QTableWidgetItem(str(result["common_chars"])))
                     else:
-                        word_item = QTableWidgetItem(result['word'])
-                        word_tr_item = QTableWidgetItem(result.get('transformed', ''))
+                        word_item = QTableWidgetItem(result["word"])
+                        word_tr_item = QTableWidgetItem(result.get("transformed", ""))
                         trans_item = QTableWidgetItem(translation)
 
                         if search_filter:
-                            if search_filter in result['word'].lower():
+                            if search_filter in result["word"].lower():
                                 word_item.setBackground(Qt.yellow)
-                            if search_filter in result.get('transformed', '').lower():
+                            if search_filter in result.get("transformed", "").lower():
                                 word_tr_item.setBackground(Qt.yellow)
                             if translation and search_filter in translation.lower():
                                 trans_item.setBackground(Qt.yellow)
 
-                        results_table.setItem(i, 0, QTableWidgetItem(str(result.get('original_rank', i + 1))))
+                        results_table.setItem(i, 0, QTableWidgetItem(str(result.get("original_rank", i + 1))))
                         results_table.setItem(i, 1, word_item)
                         results_table.setItem(i, 2, word_tr_item)
                         results_table.setItem(i, 3, trans_item)
@@ -1115,7 +1158,7 @@ class BatchSearcherDialog(QDialog):
                         results_table.setItem(i, 6, QTableWidgetItem(f"{result['lev']:.3f}"))
                         results_table.setItem(i, 7, QTableWidgetItem(f"{result['rating']:.3f}"))
                         results_table.setItem(i, 8, QTableWidgetItem(f"{result['length_ratio']:.2f}"))
-                        results_table.setItem(i, 9, QTableWidgetItem(str(result['common_chars'])))
+                        results_table.setItem(i, 9, QTableWidgetItem(str(result["common_chars"])))
 
                 total = len(current_filtered_results)
                 if showing_all_results:
@@ -1131,7 +1174,7 @@ class BatchSearcherDialog(QDialog):
                 else:
                     data_index = toponym_combo.currentData()
                     if data_index is not None and data_index >= 0:
-                        original_total = len(self.all_results[data_index]['results'])
+                        original_total = len(self.all_results[data_index]["results"])
                         if search_filter:
                             results_info_label.setText(
                                 f"Показано: {total} из {original_total} результатов. Поиск: '{search_filter}'"
@@ -1177,7 +1220,7 @@ class BatchSearcherDialog(QDialog):
                 else:
                     if data_index is None or data_index >= len(self.all_results):
                         return
-                    toponym = self.all_results[data_index]['toponym']
+                    toponym = self.all_results[data_index]["toponym"]
                     default_filename = f"результаты_{toponym}.xlsx"
                     dialog_title = f"Экспорт результатов для '{toponym}'"
 
@@ -1190,40 +1233,43 @@ class BatchSearcherDialog(QDialog):
                 try:
                     export_data = []
                     for i, result in enumerate(current_filtered_results):
-                        translation = self.translations.get(result['word'].lower(), "")
+                        translation = self.translations.get(result["word"].lower(), "")
                         row_data = {
-                            'Общий_ранг': i + 1,
-                            'Топоним (исходный)': result.get('toponym', ''),
-                            'Топоним (D1)': result.get('toponym_transformed', ''),
-                            'Ранг_в_топониме': result.get('original_rank', ''),
-                            'Слово (кандидат)': result['word'],
-                            'D1 (кандидат)': result.get('transformed', ''),
-                            'Перевод': translation,
-                            'RO': result['ro'],
-                            'LCS2': result['lcs2'],
-                            'LEV': result['lev'],
-                            'Рейтинг': result['rating'],
-                            'Соотношение_длин': result['length_ratio'],
-                            'Общих_букв': result['common_chars']
+                            "Общий_ранг": i + 1,
+                            "Топоним (исходный)": result.get("toponym", ""),
+                            "Топоним (D1)": result.get("toponym_transformed", ""),
+                            "Ранг_в_топониме": result.get("original_rank", ""),
+                            "Слово (кандидат)": result["word"],
+                            "D1 (кандидат)": result.get("transformed", ""),
+                            "Перевод": translation,
+                            "RO": result["ro"],
+                            "LCS2": result["lcs2"],
+                            "LEV": result["lev"],
+                            "Рейтинг": result["rating"],
+                            "Соотношение_длин": result["length_ratio"],
+                            "Общих_букв": result["common_chars"],
                         }
                         export_data.append(row_data)
 
                     df = pd.DataFrame(export_data)
-                    with pd.ExcelWriter(file_path, engine='openpyxl') as writer:
-                        df.to_excel(writer, sheet_name='Результаты', index=False)
-                        info_data = [{
-                            'Параметр': 'Режим просмотра',
-                            'Значение': 'Все топонимы' if showing_all_results else 'Один топоним'
-                        }]
+                    with pd.ExcelWriter(file_path, engine="openpyxl") as writer:
+                        df.to_excel(writer, sheet_name="Результаты", index=False)
+                        info_data = [
+                            {
+                                "Параметр": "Режим просмотра",
+                                "Значение": "Все топонимы" if showing_all_results else "Один топоним",
+                            }
+                        ]
                         if search_filter:
-                            info_data.append({'Параметр': 'Поисковый запрос', 'Значение': search_filter})
-                        pd.DataFrame(info_data).to_excel(writer, sheet_name='Параметры', index=False)
+                            info_data.append({"Параметр": "Поисковый запрос", "Значение": search_filter})
+                        pd.DataFrame(info_data).to_excel(writer, sheet_name="Параметры", index=False)
 
                     QMessageBox.information(
-                        view_dialog, "Успех",
+                        view_dialog,
+                        "Успех",
                         f"Результаты успешно экспортированы:\n{file_path}\n"
                         f"Записей: {len(current_filtered_results)}\n"
-                        f"Режим: {'Все топонимы' if showing_all_results else 'Один топоним'}"
+                        f"Режим: {'Все топонимы' if showing_all_results else 'Один топоним'}",
                     )
                 except Exception as e:
                     QMessageBox.critical(view_dialog, "Ошибка", f"Не удалось экспортировать:\n{str(e)}")
@@ -1247,14 +1293,12 @@ class BatchSearcherDialog(QDialog):
         self.log_text.append("Лог очищен.")
 
     def save_log(self):
-        file_path, _ = QFileDialog.getSaveFileName(
-            self, "Сохранить лог", "", "Text Files (*.txt)"
-        )
+        file_path, _ = QFileDialog.getSaveFileName(self, "Сохранить лог", "", "Text Files (*.txt)")
         if not file_path:
             return
 
         try:
-            with open(file_path, 'w', encoding='utf-8') as f:
+            with open(file_path, "w", encoding="utf-8") as f:
                 f.write(self.log_text.toPlainText())
             self.log_text.append(f"✓ Лог сохранен в: {file_path}")
         except Exception as e:

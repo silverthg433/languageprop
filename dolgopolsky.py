@@ -7,34 +7,76 @@ import numpy as np
 from constants import Metric, TransformModel
 
 CONSONANT_CLASSES = {
-    'Р': ['П', 'Б', 'В', 'Ф', 'Ѳ'],
-    'Т': ['Т', 'Д'],
-    'S': ['С', 'З', 'Ц', 'Ч', 'Ш', 'Щ', 'Ж', 'Ѕ', 'Һ'],
-    'М': ['М'],
-    'N': ['Н', 'Ҥ', 'Ӈ'],
-    'R': ['Р', 'Л'],
-    'К': ['К', 'Г', 'Х', 'Ҕ', 'Ѯ', 'Ѱ'],
-    'Н': [
-        'А', 'Е', 'Ё', 'И', 'О', 'У', 'Ы', 'Э', 'Ю', 'Я', 'Й',
-        'Ө', 'Ү', 'Ѣ', 'Ѧ', 'Ѫ', 'Ѭ', 'Ѩ', 'Ѥ', 'Ѵ', 'Ѡ', 'І', 'Ї'
-    ]
+    "Р": ["П", "Б", "В", "Ф", "Ѳ"],
+    "Т": ["Т", "Д"],
+    "S": ["С", "З", "Ц", "Ч", "Ш", "Щ", "Ж", "Ѕ", "Һ"],
+    "М": ["М"],
+    "N": ["Н", "Ҥ", "Ӈ"],
+    "R": ["Р", "Л"],
+    "К": ["К", "Г", "Х", "Ҕ", "Ѯ", "Ѱ"],
+    "Н": [
+        "А",
+        "Е",
+        "Ё",
+        "И",
+        "О",
+        "У",
+        "Ы",
+        "Э",
+        "Ю",
+        "Я",
+        "Й",
+        "Ө",
+        "Ү",
+        "Ѣ",
+        "Ѧ",
+        "Ѫ",
+        "Ѭ",
+        "Ѩ",
+        "Ѥ",
+        "Ѵ",
+        "Ѡ",
+        "І",
+        "Ї",
+    ],
 }
 
-OUTPUT_MAPPING = {
-    'Р': 'P',
-    'Т': 'T',
-    'S': 'S',
-    'М': 'M',
-    'N': 'N',
-    'R': 'R',
-    'К': 'K',
-    'Н': 'H'
-}
+OUTPUT_MAPPING = {"Р": "P", "Т": "T", "S": "S", "М": "M", "N": "N", "R": "R", "К": "K", "Н": "H"}
 
 RUSSIAN_ALPHABET = [
-    'а', 'б', 'в', 'г', 'д', 'е', 'ё', 'ж', 'з', 'и', 'й',
-    'к', 'л', 'м', 'н', 'о', 'п', 'р', 'с', 'т', 'у', 'ф',
-    'х', 'ц', 'ч', 'ш', 'щ', 'ъ', 'ы', 'ь', 'э', 'ю', 'я'
+    "а",
+    "б",
+    "в",
+    "г",
+    "д",
+    "е",
+    "ё",
+    "ж",
+    "з",
+    "и",
+    "й",
+    "к",
+    "л",
+    "м",
+    "н",
+    "о",
+    "п",
+    "р",
+    "с",
+    "т",
+    "у",
+    "ф",
+    "х",
+    "ц",
+    "ч",
+    "ш",
+    "щ",
+    "ъ",
+    "ы",
+    "ь",
+    "э",
+    "ю",
+    "я",
 ]
 
 _RUSSIAN_ALPHABET_INDEX = {ch: idx for idx, ch in enumerate(RUSSIAN_ALPHABET)}
@@ -51,9 +93,9 @@ def transform(word: str, transform_type: int) -> str:
 
     for char in word:
         up = char.upper()
-        if up in CONSONANT_CLASSES['Н']:
+        if up in CONSONANT_CLASSES["Н"]:
             if transform_type == TransformModel.VOWELS_TO_H:
-                result.append(OUTPUT_MAPPING['Н'])
+                result.append(OUTPUT_MAPPING["Н"])
             continue
 
         for cls, letters in CONSONANT_CLASSES.items():
@@ -65,10 +107,10 @@ def transform(word: str, transform_type: int) -> str:
                     result.append(OUTPUT_MAPPING[cls])
                     consonant_count += 1
                     if consonant_count == 2:
-                        return ''.join(result)
+                        return "".join(result)
                 break
 
-    return ''.join(result)
+    return "".join(result)
 
 
 def common_letters_count(s1: str, s2: str) -> int:
@@ -191,18 +233,12 @@ def levenshtein_distance(s1: str, s2: str) -> int:
     return prev[n]
 
 
-def letter_frequency_vector(
-    word: str, alphabet: Sequence[str] = RUSSIAN_ALPHABET
-) -> np.ndarray:
+def letter_frequency_vector(word: str, alphabet: Sequence[str] = RUSSIAN_ALPHABET) -> np.ndarray:
     """Return counts of ``alphabet`` letters contained in ``word``."""
 
     word_lower = (word or "").lower()
     freq = np.zeros(len(alphabet), dtype=float)
-    pos_map = (
-        _RUSSIAN_ALPHABET_INDEX
-        if alphabet is RUSSIAN_ALPHABET
-        else {ch: idx for idx, ch in enumerate(alphabet)}
-    )
+    pos_map = _RUSSIAN_ALPHABET_INDEX if alphabet is RUSSIAN_ALPHABET else {ch: idx for idx, ch in enumerate(alphabet)}
     for ch in word_lower:
         idx = pos_map.get(ch)
         if idx is not None:
@@ -217,8 +253,8 @@ def compute_lcs_metric(word1: str, word2: str) -> tuple[float, int]:
     prefix1 = word1[:start1]
     prefix2 = word2[:start2]
     cp = longest_common_prefix(prefix1, prefix2)
-    suffix1 = word1[start1 + lcs_len:]
-    suffix2 = word2[start2 + lcs_len:]
+    suffix1 = word1[start1 + lcs_len :]
+    suffix2 = word2[start2 + lcs_len :]
     cs = longest_common_prefix(suffix1, suffix2)
     if (start1 == 0 and start2 + lcs_len == len(word2)) or (start2 == 0 and start1 + lcs_len == len(word1)):
         additional_common = 0

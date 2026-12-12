@@ -52,15 +52,24 @@ class VerificationSuite:
 
     def _build_phonetic_map(self) -> dict[str, list[str]]:
         pm = {
-            'в': ['ф'], 'ф': ['в'],
-            'г': ['к'], 'к': ['г'],
-            'з': ['с'], 'с': ['з'],
-            'т': ['д'], 'д': ['т'],
-            'о': ['а'], 'а': ['о'],
-            'и': ['ы'], 'ы': ['и'],
-            'е': ['э', 'ё'], 'ё': ['е'],
-            'ш': ['щ'], 'щ': ['ш'],
-            'л': ['р'], 'р': ['л']
+            "в": ["ф"],
+            "ф": ["в"],
+            "г": ["к"],
+            "к": ["г"],
+            "з": ["с"],
+            "с": ["з"],
+            "т": ["д"],
+            "д": ["т"],
+            "о": ["а"],
+            "а": ["о"],
+            "и": ["ы"],
+            "ы": ["и"],
+            "е": ["э", "ё"],
+            "ё": ["е"],
+            "ш": ["щ"],
+            "щ": ["ш"],
+            "л": ["р"],
+            "р": ["л"],
         }
         for k in list(pm.keys()):
             pm[k.upper()] = [x.upper() for x in pm[k]]
@@ -104,16 +113,16 @@ class VerificationSuite:
                     i += 1
 
         elif noise_type == NoiseType.VOWEL_DROP:
-            vowels = set('аеёиоуыэюяАЕЁИОУЫЭЮЯ')
+            vowels = set("аеёиоуыэюяАЕЁИОУЫЭЮЯ")
             letters = [ch for ch in letters if (ch not in vowels) or rng.randint(0, 99) >= lvl]
             if not letters:
                 letters = [word[0]]
 
         elif noise_type == NoiseType.MIXED:
             # apply a cascade of smaller-level distortions
-            letters = list(self._distort_word(''.join(letters), 'substitute', min(100, lvl // 2), rng))
-            letters = list(self._distort_word(''.join(letters), 'delete', min(100, lvl // 3), rng))
-            letters = list(self._distort_word(''.join(letters), 'transpose', min(100, lvl // 4), rng))
+            letters = list(self._distort_word("".join(letters), "substitute", min(100, lvl // 2), rng))
+            letters = list(self._distort_word("".join(letters), "delete", min(100, lvl // 3), rng))
+            letters = list(self._distort_word("".join(letters), "transpose", min(100, lvl // 4), rng))
 
         elif noise_type == NoiseType.PHONETIC_SUBS:
             # replace by phonetically similar letters with prob lvl%
@@ -129,11 +138,26 @@ class VerificationSuite:
         elif noise_type == NoiseType.OCR_LIKE:
             # common OCR confusions (coarse) with prob lvl%
             ocr_map = {
-                'о': '0', '0': 'о', 'с': 'е', 'е': 'с',
-                'а': 'о', 'в': 'ь', 'к': 'х', 'х': 'к',
-                'л': 'р', 'р': 'л', 'м': 'н', 'н': 'п',
-                'п': 'н', 'т': 'г', 'г': 'т', 'и': 'й',
-                'й': 'и', 'ш': 'щ', 'щ': 'ш', 'з': 'э',
+                "о": "0",
+                "0": "о",
+                "с": "е",
+                "е": "с",
+                "а": "о",
+                "в": "ь",
+                "к": "х",
+                "х": "к",
+                "л": "р",
+                "р": "л",
+                "м": "н",
+                "н": "п",
+                "п": "н",
+                "т": "г",
+                "г": "т",
+                "и": "й",
+                "й": "и",
+                "ш": "щ",
+                "щ": "ш",
+                "з": "э",
             }
             for i, ch in enumerate(letters):
                 if rng.randint(0, 99) < lvl:
@@ -147,10 +171,11 @@ class VerificationSuite:
         else:
             pass
 
-        return ''.join(letters)
+        return "".join(letters)
 
-    def _generate_distorted_list(self, base_list: list[str], noise_type: str, level_percent: int,
-                                 seed: int | None = None) -> list[str]:
+    def _generate_distorted_list(
+        self, base_list: list[str], noise_type: str, level_percent: int, seed: int | None = None
+    ) -> list[str]:
         rng: Any = random.Random(seed) if seed is not None else random
         distorted = [self._distort_word(w, noise_type, level_percent, rng) for w in base_list]
         return distorted
@@ -171,18 +196,20 @@ class VerificationSuite:
             scores[i] = row[i]
         return ranks, scores
 
-    def run_verification_suite(self,
-                               base_list: list[str] | None = None,
-                               noise_types: Sequence[str] | None = None,
-                               levels: Sequence[int] | None = None,
-                               trials: int = 5,
-                               seed: int | None = None,
-                               progress_callback: Callable[[int, str], None] | None = None) -> VerificationResults:
+    def run_verification_suite(
+        self,
+        base_list: list[str] | None = None,
+        noise_types: Sequence[str] | None = None,
+        levels: Sequence[int] | None = None,
+        trials: int = 5,
+        seed: int | None = None,
+        progress_callback: Callable[[int, str], None] | None = None,
+    ) -> VerificationResults:
         if base_list is None:
             try:
                 base_list = self.app.words_set1
             except Exception:
-                raise ValueError('No base_list provided and app has no words_set1') from None
+                raise ValueError("No base_list provided and app has no words_set1") from None
         assert base_list is not None
 
         if noise_types is None:
@@ -198,7 +225,12 @@ class VerificationSuite:
             results[noise] = {}
             for lvl in levels:
                 aggr: dict[str, list[float]] = {
-                    'top1': [], 'top5': [], 'top10': [], 'mrr': [], 'avgrank': [], 'avgscore': []
+                    "top1": [],
+                    "top5": [],
+                    "top10": [],
+                    "mrr": [],
+                    "avgrank": [],
+                    "avgscore": [],
                 }
                 sample_B_for_level: list[str] | None = None
                 for t in range(trials):
@@ -214,84 +246,109 @@ class VerificationSuite:
 
                     N = len(ranks)
                     top1 = float(np.mean((ranks <= 1).astype(float)))
-                    top5 = float(np.mean((ranks <= 5).astype(float))) if N >= 5 else float(
-                        np.mean((ranks <= N).astype(float)))
-                    top10 = float(np.mean((ranks <= 10).astype(float))) if N >= 10 else float(
-                        np.mean((ranks <= N).astype(float)))
+                    top5 = (
+                        float(np.mean((ranks <= 5).astype(float)))
+                        if N >= 5
+                        else float(np.mean((ranks <= N).astype(float)))
+                    )
+                    top10 = (
+                        float(np.mean((ranks <= 10).astype(float)))
+                        if N >= 10
+                        else float(np.mean((ranks <= N).astype(float)))
+                    )
                     mrr = float(np.mean(1.0 / ranks))
                     avgrank = float(np.mean(ranks))
                     avgscore = float(np.mean(scores))
 
-                    aggr['top1'].append(top1)
-                    aggr['top5'].append(top5)
-                    aggr['top10'].append(top10)
-                    aggr['mrr'].append(mrr)
-                    aggr['avgrank'].append(avgrank)
-                    aggr['avgscore'].append(avgscore)
+                    aggr["top1"].append(top1)
+                    aggr["top5"].append(top5)
+                    aggr["top10"].append(top10)
+                    aggr["mrr"].append(mrr)
+                    aggr["avgrank"].append(avgrank)
+                    aggr["avgscore"].append(avgscore)
 
                 results[noise][lvl] = {
-                    'Top1': float(np.mean(aggr['top1'])),
-                    'Top5': float(np.mean(aggr['top5'])),
-                    'Top10': float(np.mean(aggr['top10'])),
-                    'MRR': float(np.mean(aggr['mrr'])),
-                    'AvgRank': float(np.mean(aggr['avgrank'])),
-                    'AvgScore': float(np.mean(aggr['avgscore'])),
-                    'examples': [
-                        (orig, dist)
-                        for orig, dist in zip(base_list, (sample_B_for_level or []), strict=False)
-                    ]
+                    "Top1": float(np.mean(aggr["top1"])),
+                    "Top5": float(np.mean(aggr["top5"])),
+                    "Top10": float(np.mean(aggr["top10"])),
+                    "MRR": float(np.mean(aggr["mrr"])),
+                    "AvgRank": float(np.mean(aggr["avgrank"])),
+                    "AvgScore": float(np.mean(aggr["avgscore"])),
+                    "examples": [
+                        (orig, dist) for orig, dist in zip(base_list, (sample_B_for_level or []), strict=False)
+                    ],
                 }
         return results
 
     def export_results_to_excel(self, results: VerificationResults, filename: str) -> str:
-        os.makedirs(os.path.dirname(filename) or '.', exist_ok=True)
+        os.makedirs(os.path.dirname(filename) or ".", exist_ok=True)
 
-        with pd.ExcelWriter(filename, engine='openpyxl') as writer:
+        with pd.ExcelWriter(filename, engine="openpyxl") as writer:
             for noise, table in results.items():
                 rows = []
                 for lvl in sorted(k for k in table if isinstance(k, (int, float))):
                     r = table[lvl]
-                    rows.append({'Level': lvl,
-                                 'Top1': r['Top1'], 'Top5': r['Top5'], 'Top10': r['Top10'],
-                                 'MRR': r['MRR'], 'AvgRank': r['AvgRank'], 'AvgScore': r['AvgScore']})
+                    rows.append(
+                        {
+                            "Level": lvl,
+                            "Top1": r["Top1"],
+                            "Top5": r["Top5"],
+                            "Top10": r["Top10"],
+                            "MRR": r["MRR"],
+                            "AvgRank": r["AvgRank"],
+                            "AvgScore": r["AvgScore"],
+                        }
+                    )
                 df_metrics = pd.DataFrame(rows)
                 safe_metrics_name = f"{noise[:20]}_metrics"
                 safe_metrics_name = safe_metrics_name[:31]
                 if df_metrics.empty:
-                    df_metrics = pd.DataFrame([{'Level': None, 'Top1': None, 'Top5': None, 'Top10': None, 'MRR': None,
-                                                'AvgRank': None, 'AvgScore': None}])
+                    df_metrics = pd.DataFrame(
+                        [
+                            {
+                                "Level": None,
+                                "Top1": None,
+                                "Top5": None,
+                                "Top10": None,
+                                "MRR": None,
+                                "AvgRank": None,
+                                "AvgScore": None,
+                            }
+                        ]
+                    )
                 df_metrics.to_excel(writer, sheet_name=safe_metrics_name, index=False)
                 ex_rows = []
                 for lvl in sorted(k for k in table if isinstance(k, (int, float))):
-                    ex_list = table[lvl].get('examples', [])
+                    ex_list = table[lvl].get("examples", [])
                     for idx, (orig, dist) in enumerate(ex_list, start=1):
-                        ex_rows.append({'Level': lvl, 'Index': idx, 'Orig': orig, 'Distorted': dist})
+                        ex_rows.append({"Level": lvl, "Index": idx, "Orig": orig, "Distorted": dist})
                 df_examples = pd.DataFrame(ex_rows)
                 safe_examples_name = f"{noise[:20]}_examples"
                 safe_examples_name = safe_examples_name[:31]
                 if df_examples.empty:
-                    df_examples = pd.DataFrame([{'Level': None, 'Index': None, 'Orig': None, 'Distorted': None}])
+                    df_examples = pd.DataFrame([{"Level": None, "Index": None, "Orig": None, "Distorted": None}])
                 df_examples.to_excel(writer, sheet_name=safe_examples_name, index=False)
 
         return filename
 
-    def _save_plots(self, results: VerificationResults, out_dir: str = '.') -> list[str]:
+    def _save_plots(self, results: VerificationResults, out_dir: str = ".") -> list[str]:
         os.makedirs(out_dir, exist_ok=True)
         pngs = []
         for noise, table in results.items():
             levels_sorted = sorted(k for k in table if isinstance(k, (int, float)))
             if not levels_sorted:
                 continue
-            mrrs = [table[lvl]['MRR'] for lvl in levels_sorted]
-            top1s = [table[lvl]['Top1'] for lvl in levels_sorted]
+            mrrs = [table[lvl]["MRR"] for lvl in levels_sorted]
+            top1s = [table[lvl]["Top1"] for lvl in levels_sorted]
 
             plt.figure(figsize=(7, 3.5))
-            plt.plot(levels_sorted, top1s, marker='o', label='Top-1')
-            plt.plot(levels_sorted, mrrs, marker='s', label='MRR')
-            plt.xlabel('Noise level (%)')
-            plt.ylabel('Value')
+            plt.plot(levels_sorted, top1s, marker="o", label="Top-1")
+            plt.plot(levels_sorted, mrrs, marker="s", label="MRR")
+            plt.xlabel("Noise level (%)")
+            plt.ylabel("Value")
             plt.title(
-                f"Verification: {noise} (transform={getattr(self.app, 'transform_type', '?')}, metric={getattr(self.app, 'metric_type', '?')})")
+                f"Verification: {noise} (transform={getattr(self.app, 'transform_type', '?')}, metric={getattr(self.app, 'metric_type', '?')})"
+            )
             plt.legend()
             plt.grid(True)
             fname = os.path.join(out_dir, f"verif_{noise}.png")
@@ -302,27 +359,25 @@ class VerificationSuite:
             pngs.append(fname)
         return pngs
 
-    def export_results_to_word(
-        self, results: VerificationResults, filename: str, include_plots: bool = True
-    ) -> str:
+    def export_results_to_word(self, results: VerificationResults, filename: str, include_plots: bool = True) -> str:
         if Document is None:
-            raise RuntimeError('python-docx not installed (pip install python-docx)')
+            raise RuntimeError("python-docx not installed (pip install python-docx)")
         doc = Document()
-        doc.add_heading('Verification report', level=1)
-        doc.add_paragraph('Automatically generated verification results.')
+        doc.add_heading("Verification report", level=1)
+        doc.add_paragraph("Automatically generated verification results.")
 
         for noise, table in results.items():
-            doc.add_heading(f'Noise: {noise}', level=2)
+            doc.add_heading(f"Noise: {noise}", level=2)
             rows = sorted((k, v) for k, v in table.items() if isinstance(k, (int, float)))
             t = doc.add_table(rows=1, cols=7)
             hdr = t.rows[0].cells
-            hdr[0].text = 'Level'
-            hdr[1].text = 'Top1'
-            hdr[2].text = 'Top5'
-            hdr[3].text = 'Top10'
-            hdr[4].text = 'MRR'
-            hdr[5].text = 'AvgRank'
-            hdr[6].text = 'AvgScore'
+            hdr[0].text = "Level"
+            hdr[1].text = "Top1"
+            hdr[2].text = "Top5"
+            hdr[3].text = "Top10"
+            hdr[4].text = "MRR"
+            hdr[5].text = "AvgRank"
+            hdr[6].text = "AvgScore"
             for lvl, vals in rows:
                 row_cells = t.add_row().cells
                 row_cells[0].text = str(lvl)
@@ -333,18 +388,18 @@ class VerificationSuite:
                 row_cells[5].text = f"{vals['AvgRank']:.2f}"
                 row_cells[6].text = f"{vals['AvgScore']:.4f}"
 
-            doc.add_paragraph('Примеры искажений (уровень: слово -> искажённое):', style=None)
+            doc.add_paragraph("Примеры искажений (уровень: слово -> искажённое):", style=None)
             for lvl, vals in rows:
-                ex = vals.get('examples', [])
+                ex = vals.get("examples", [])
                 if not ex:
                     continue
-                doc.add_paragraph(f'Level {lvl}:', style='Intense Quote')
+                doc.add_paragraph(f"Level {lvl}:", style="Intense Quote")
                 max_rows = min(len(ex), 1000)
                 t_ex = doc.add_table(rows=1, cols=3)
                 hdr = t_ex.rows[0].cells
-                hdr[0].text = 'Index'
-                hdr[1].text = 'Orig'
-                hdr[2].text = 'Distorted'
+                hdr[0].text = "Index"
+                hdr[1].text = "Orig"
+                hdr[2].text = "Distorted"
                 for i, (orig, dist) in enumerate(ex[:max_rows], start=1):
                     rc = t_ex.add_row().cells
                     rc[0].text = str(i)
@@ -352,9 +407,9 @@ class VerificationSuite:
                     rc[2].text = str(dist)
 
         if include_plots:
-            pngs = self._save_plots(results, out_dir=os.path.dirname(filename) or '.')
+            pngs = self._save_plots(results, out_dir=os.path.dirname(filename) or ".")
             doc.add_page_break()
-            doc.add_heading('Plots', level=1)
+            doc.add_heading("Plots", level=1)
             for p in pngs:
                 with contextlib.suppress(Exception):
                     doc.add_picture(p, width=Inches(6))
@@ -369,27 +424,27 @@ class VerificationSuite:
         v = QVBoxLayout()
 
         hl1 = QHBoxLayout()
-        hl1.addWidget(QLabel('Levels (%):'))
+        hl1.addWidget(QLabel("Levels (%):"))
         self.levels_edit = QLineEdit()
-        self.levels_edit.setPlaceholderText('e.g. 0,10,20,30,40,50')
-        self.levels_edit.setText('0,10,20,30,40,50')
+        self.levels_edit.setPlaceholderText("e.g. 0,10,20,30,40,50")
+        self.levels_edit.setText("0,10,20,30,40,50")
         hl1.addWidget(self.levels_edit)
         v.addLayout(hl1)
 
         hl2 = QHBoxLayout()
-        hl2.addWidget(QLabel('Trials:'))
+        hl2.addWidget(QLabel("Trials:"))
         self.trials_edit = QLineEdit()
-        self.trials_edit.setPlaceholderText('e.g. 5')
-        self.trials_edit.setText('5')
+        self.trials_edit.setPlaceholderText("e.g. 5")
+        self.trials_edit.setText("5")
         hl2.addWidget(self.trials_edit)
         v.addLayout(hl2)
 
-        btn_run = QPushButton('Верификация')
-        btn_run.setToolTip('Запустить верификацию метода')
-        btn_export_xlsx = QPushButton('Excel')
-        btn_export_xlsx.setToolTip('Экспортировать последние результаты в Excel (.xlsx)')
-        btn_export_docx = QPushButton('Word')
-        btn_export_docx.setToolTip('Экспортировать последние результаты в Word (.docx) с графиками')
+        btn_run = QPushButton("Верификация")
+        btn_run.setToolTip("Запустить верификацию метода")
+        btn_export_xlsx = QPushButton("Excel")
+        btn_export_xlsx.setToolTip("Экспортировать последние результаты в Excel (.xlsx)")
+        btn_export_docx = QPushButton("Word")
+        btn_export_docx.setToolTip("Экспортировать последние результаты в Word (.docx) с графиками")
 
         for b in [btn_run, btn_export_xlsx, btn_export_docx]:
             b.setMinimumWidth(160)
@@ -411,19 +466,19 @@ class VerificationSuite:
 
     def _on_run_clicked(self) -> None:
         try:
-            levels_edit = getattr(self, 'levels_edit', None)
-            levels_text = levels_edit.text().strip() if levels_edit is not None else ''
+            levels_edit = getattr(self, "levels_edit", None)
+            levels_text = levels_edit.text().strip() if levels_edit is not None else ""
             if levels_text:
                 try:
-                    levels = [int(x.strip()) for x in levels_text.split(',') if x.strip() != '']
+                    levels = [int(x.strip()) for x in levels_text.split(",") if x.strip() != ""]
                 except Exception:
-                    QMessageBox.warning(None, 'Ошибка', 'Levels должны быть через запятую: например 0,10,20')
+                    QMessageBox.warning(None, "Ошибка", "Levels должны быть через запятую: например 0,10,20")
                     return
             else:
                 levels = [0, 10, 20, 30, 40, 50]
 
-            trials_edit = getattr(self, 'trials_edit', None)
-            trials_text = trials_edit.text().strip() if trials_edit is not None else ''
+            trials_edit = getattr(self, "trials_edit", None)
+            trials_text = trials_edit.text().strip() if trials_edit is not None else ""
             try:
                 trials = int(trials_text) if trials_text else 5
             except Exception:
@@ -431,65 +486,69 @@ class VerificationSuite:
 
             progress = None
             if QProgressDialog is not None:
-                progress = QProgressDialog('Выполняется верификация...', 'Отмена', 0, 100)
+                progress = QProgressDialog("Выполняется верификация...", "Отмена", 0, 100)
                 progress.setWindowModality(Qt.ApplicationModal)  # type: ignore[attr-defined]
                 progress.setMinimumDuration(200)
                 progress.setValue(0)
 
-            cancelled: dict[str, bool] = {'flag': False}
+            cancelled: dict[str, bool] = {"flag": False}
 
             def progress_cb(pct: float, msg: str) -> None:
                 if progress is not None:
                     if progress.wasCanceled():
-                        cancelled['flag'] = True
+                        cancelled["flag"] = True
                     progress.setLabelText(msg)
                     progress.setValue(int(pct))
                 QApplication.processEvents()
 
-            res = self.run_verification_suite(base_list=getattr(self.app, 'words_set1', None),
-                                              levels=levels, trials=trials,
-                                              seed=None, progress_callback=progress_cb)
+            res = self.run_verification_suite(
+                base_list=getattr(self.app, "words_set1", None),
+                levels=levels,
+                trials=trials,
+                seed=None,
+                progress_callback=progress_cb,
+            )
             if progress is not None:
                 progress.setValue(100)
                 progress.close()
 
-            if cancelled['flag']:
-                QMessageBox.information(None, 'Отменено', 'Верификация была отменена.')
+            if cancelled["flag"]:
+                QMessageBox.information(None, "Отменено", "Верификация была отменена.")
                 return
 
             self._last_results = res
-            QMessageBox.information(None, 'Готово', 'Верификация завершена успешно.')
+            QMessageBox.information(None, "Готово", "Верификация завершена успешно.")
 
         except Exception as e:
             logger.exception("Верификация завершилась ошибкой")
             with contextlib.suppress(Exception):
-                QMessageBox.critical(None, 'Ошибка при верификации', str(e) + '\n\nПодробности в логе.')
+                QMessageBox.critical(None, "Ошибка при верификации", str(e) + "\n\nПодробности в логе.")
 
     def _on_export_xlsx(self) -> None:
         if self._last_results is None:
-            QMessageBox.warning(None, 'No results', 'Run verification first')
+            QMessageBox.warning(None, "No results", "Run verification first")
             return
-        fname, _ = QFileDialog.getSaveFileName(None, 'Save Excel', 'verification_report.xlsx', 'Excel files (*.xlsx)')
+        fname, _ = QFileDialog.getSaveFileName(None, "Save Excel", "verification_report.xlsx", "Excel files (*.xlsx)")
         if not fname:
             return
         try:
             self.export_results_to_excel(self._last_results, fname)
-            QMessageBox.information(None, 'Saved', f'Saved to {fname}')
+            QMessageBox.information(None, "Saved", f"Saved to {fname}")
         except Exception as e:
-            QMessageBox.critical(None, 'Error', str(e))
+            QMessageBox.critical(None, "Error", str(e))
 
     def _on_export_docx(self) -> None:
         if self._last_results is None:
-            QMessageBox.warning(None, 'No results', 'Run verification first')
+            QMessageBox.warning(None, "No results", "Run verification first")
             return
         if Document is None:
-            QMessageBox.critical(None, 'Missing package', 'python-docx is required to export to Word')
+            QMessageBox.critical(None, "Missing package", "python-docx is required to export to Word")
             return
-        fname, _ = QFileDialog.getSaveFileName(None, 'Save Word', 'verification_report.docx', 'Word files (*.docx)')
+        fname, _ = QFileDialog.getSaveFileName(None, "Save Word", "verification_report.docx", "Word files (*.docx)")
         if not fname:
             return
         try:
             self.export_results_to_word(self._last_results, fname, include_plots=True)
-            QMessageBox.information(None, 'Saved', f'Saved to {fname}')
+            QMessageBox.information(None, "Saved", f"Saved to {fname}")
         except Exception as e:
-            QMessageBox.critical(None, 'Error', str(e))
+            QMessageBox.critical(None, "Error", str(e))

@@ -32,9 +32,7 @@ def _make_icon(draw: DrawFn, color: str) -> QIcon:
 
 def _draw_folder(painter: QPainter, color: QColor) -> None:
     painter.drawRoundedRect(QRectF(10, 24, 44, 28), 6, 6)
-    painter.drawPolyline(
-        QPolygonF([QPointF(10, 26), QPointF(25, 26), QPointF(31, 32)])
-    )
+    painter.drawPolyline(QPolygonF([QPointF(10, 26), QPointF(25, 26), QPointF(31, 32)]))
 
 
 def _draw_search(painter: QPainter, color: QColor) -> None:
@@ -49,14 +47,8 @@ def _draw_play(painter: QPainter, color: QColor) -> None:
 
 def _draw_save(painter: QPainter, color: QColor) -> None:
     painter.drawLine(QPointF(32, 11), QPointF(32, 37))
-    painter.drawPolyline(
-        QPolygonF([QPointF(20, 27), QPointF(32, 39), QPointF(44, 27)])
-    )
-    painter.drawPolyline(
-        QPolygonF(
-            [QPointF(14, 41), QPointF(14, 52), QPointF(50, 52), QPointF(50, 41)]
-        )
-    )
+    painter.drawPolyline(QPolygonF([QPointF(20, 27), QPointF(32, 39), QPointF(44, 27)]))
+    painter.drawPolyline(QPolygonF([QPointF(14, 41), QPointF(14, 52), QPointF(50, 52), QPointF(50, 41)]))
 
 
 def _draw_chart(painter: QPainter, color: QColor) -> None:

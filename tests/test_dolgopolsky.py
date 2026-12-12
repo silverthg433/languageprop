@@ -46,20 +46,12 @@ def test_string_metrics_reference_values():
 
 
 def test_similarity_metrics_reference_values():
-    assert compute_similarity_metrics("молоко", "молоток", 0) == pytest.approx(
-        (0.9230769230769231, 4)
-    )
-    assert compute_similarity_metrics("молоко", "молоток", 1) == pytest.approx(
-        (0.6153846153846154, 4)
-    )
-    assert compute_similarity_metrics("молоко", "молоток", 2) == pytest.approx(
-        (0.7142857142857143, 2)
-    )
+    assert compute_similarity_metrics("молоко", "молоток", 0) == pytest.approx((0.9230769230769231, 4))
+    assert compute_similarity_metrics("молоко", "молоток", 1) == pytest.approx((0.6153846153846154, 4))
+    assert compute_similarity_metrics("молоко", "молоток", 2) == pytest.approx((0.7142857142857143, 2))
     assert compute_similarity_metrics("молоко", "молоток", 3) == pytest.approx((1.0, 0.0))
     assert compute_similarity_metrics("молоко", "молоток", 4) == pytest.approx((1.0, 0.0))
-    assert compute_similarity_metrics("молоко", "молоток", 5) == pytest.approx(
-        (0.03923107716947705, 0.0)
-    )
+    assert compute_similarity_metrics("молоко", "молоток", 5) == pytest.approx((0.03923107716947705, 0.0))
     assert compute_similarity_metrics("молоко", "молоток", 99) == (0.0, 0.0)
 
 
@@ -82,6 +74,4 @@ def test_compute_ranking_sum_reference_values():
     assert ro == pytest.approx(0.9230769230769231)
     assert lcs2 == pytest.approx(0.7692307692307693)
     assert lev == pytest.approx(0.6923076923076923)
-    assert compute_ranking_sum("молоко", "молоток", 1) == pytest.approx(
-        compute_ranking_sum("молоток", "молоко", 1)
-    )
+    assert compute_ranking_sum("молоко", "молоток", 1) == pytest.approx(compute_ranking_sum("молоток", "молоко", 1))

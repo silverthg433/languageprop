@@ -27,9 +27,7 @@ def _write_csv(path, text, encoding):
 
 def test_read_word_list_xlsx_uses_first_column_only(tmp_path):
     path = tmp_path / "words.xlsx"
-    pd.DataFrame({0: ["молоко", None, "город"], 1: ["x", "y", "z"]}).to_excel(
-        path, index=False, header=False
-    )
+    pd.DataFrame({0: ["молоко", None, "город"], 1: ["x", "y", "z"]}).to_excel(path, index=False, header=False)
 
     assert read_word_list_file(str(path)) == ["молоко", "город"]
 

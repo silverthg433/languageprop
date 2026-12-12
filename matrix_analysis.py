@@ -69,9 +69,7 @@ def build_similarity_matrices(
     return coeff_matrix, extra_matrix
 
 
-def sort_matrices(
-    matrix: np.ndarray, extra_matrix: np.ndarray, higher_better: bool
-) -> SortedMatrices:
+def sort_matrices(matrix: np.ndarray, extra_matrix: np.ndarray, higher_better: bool) -> SortedMatrices:
     """Sort rows by their best value and columns within each row.
 
     Similarity metrics are sorted descending, distance metrics ascending.
@@ -87,9 +85,7 @@ def sort_matrices(
         sorted_indices = np.argsort(sorted_matrix, axis=1)
 
     sorted_matrix = np.take_along_axis(sorted_matrix, sorted_indices, axis=1)
-    sorted_extra_matrix = np.take_along_axis(
-        extra_matrix[row_indices], sorted_indices, axis=1
-    )
+    sorted_extra_matrix = np.take_along_axis(extra_matrix[row_indices], sorted_indices, axis=1)
     return SortedMatrices(
         row_indices=row_indices,
         sorted_indices=sorted_indices,
@@ -98,9 +94,7 @@ def sort_matrices(
     )
 
 
-def compute_matrix_statistics(
-    matrix: np.ndarray, sorted_matrix: np.ndarray, higher_better: bool
-) -> MatrixStatistics:
+def compute_matrix_statistics(matrix: np.ndarray, sorted_matrix: np.ndarray, higher_better: bool) -> MatrixStatistics:
     """Compute means, variances and per-column means of the sorted matrix."""
 
     avg_value = np.mean(matrix)
@@ -143,9 +137,7 @@ def build_dictionary(
     return dictionary
 
 
-def compute_d3_metrics(
-    transformed_a: Sequence[str], transformed_b: Sequence[str]
-) -> D3Metrics:
+def compute_d3_metrics(transformed_a: Sequence[str], transformed_b: Sequence[str]) -> D3Metrics:
     """Compare two transformed word lists positionally by exact matches."""
 
     matches = sum(1 for word_a in transformed_a for word_b in transformed_b if word_a == word_b)

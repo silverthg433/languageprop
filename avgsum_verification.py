@@ -90,12 +90,8 @@ def run_avgsum_verification(
                         }
                     )
 
-                sums_in_this_list = [
-                    compute_ranking_sum(top, cand, model_index)[0] for cand in distorted
-                ]
-                avg_sum_list = (
-                    float(np.mean(sums_in_this_list)) if sums_in_this_list else 0.0
-                )
+                sums_in_this_list = [compute_ranking_sum(top, cand, model_index)[0] for cand in distorted]
+                avg_sum_list = float(np.mean(sums_in_this_list)) if sums_in_this_list else 0.0
                 avg_sums_this_level.append(avg_sum_list)
 
                 sum_per_trial[noise].append(
@@ -106,9 +102,7 @@ def run_avgsum_verification(
                     }
                 )
 
-            avg_sum_noisy = (
-                float(np.mean(avg_sums_this_level)) if avg_sums_this_level else 0.0
-            )
+            avg_sum_noisy = float(np.mean(avg_sums_this_level)) if avg_sums_this_level else 0.0
             delta = float(base_avg_sum - avg_sum_noisy)
             rel_drop = float(delta / base_avg_sum) if base_avg_sum != 0 else 0.0
 

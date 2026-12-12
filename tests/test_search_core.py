@@ -77,9 +77,7 @@ def test_words_similar_identical_and_substring():
 
 def test_words_similar_uses_ratcliff_for_unrelated_words():
     threshold = 0.9
-    assert words_similar("молоко", "молоток", threshold) == (
-        ratcliff_similarity("молоко", "молоток") > threshold
-    )
+    assert words_similar("молоко", "молоток", threshold) == (ratcliff_similarity("молоко", "молоток") > threshold)
 
 
 def _scored(word, ro, transformed=None):
@@ -94,9 +92,7 @@ def test_multimetric_analysis_rates_and_orders():
 
     assert [item["word"] for item in results] == ["молоток", "город"]
     first = results[0]
-    assert first["rating"] == pytest.approx(
-        first["ro"] + first["lcs2"] + first["lev"]
-    )
+    assert first["rating"] == pytest.approx(first["ro"] + first["lcs2"] + first["lev"])
     assert first["length_ratio"] == pytest.approx(6 / 7)
     assert first["common_chars"] == 6
     assert "transformed" in first
@@ -106,9 +102,7 @@ def test_multimetric_analysis_top_n_and_rating_filter():
     candidates = [_scored("молоток", 0.9), _scored("молоко", 0.95)]
 
     assert len(multimetric_analysis("молоко", candidates, top_n=1)) == 1
-    assert multimetric_analysis(
-        "молоко", candidates, use_rating_filter=True, rating_threshold=99.0
-    ) == []
+    assert multimetric_analysis("молоко", candidates, use_rating_filter=True, rating_threshold=99.0) == []
 
 
 def test_multimetric_analysis_progress_and_cancel():
@@ -124,9 +118,7 @@ def test_multimetric_analysis_progress_and_cancel():
 
     assert calls == [(0, 250), (100, 250), (200, 250)]
 
-    cancelled = multimetric_analysis(
-        "молоко", candidates, should_cancel=lambda: True
-    )
+    cancelled = multimetric_analysis("молоко", candidates, should_cancel=lambda: True)
     assert cancelled == []
 
 

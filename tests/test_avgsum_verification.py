@@ -20,9 +20,7 @@ def test_compute_avg_sum_empty_list():
 
 def test_compute_avg_sum_matches_manual_mean():
     candidates = ["молоток", "город", "берег"]
-    expected = sum(
-        compute_ranking_sum("молоко", cand, 1)[0] for cand in candidates
-    ) / len(candidates)
+    expected = sum(compute_ranking_sum("молоко", cand, 1)[0] for cand in candidates) / len(candidates)
 
     assert compute_avg_sum("молоко", candidates, 1) == pytest.approx(expected)
 
