@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "languageprop"
-version = "0.37.0"
+version = "0.38.0"
 description = "Linguist Assistant: PyQt5 desktop tool for comparative and historical linguistics"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -30,7 +30,7 @@ packaging = [
 ]
 
 [tool.setuptools]
-py-modules = ["main", "avgsum_verification", "constants", "dolgopolsky", "io_utils", "linguist_searcher", "matrix_analysis", "search_core", "ui_icons", "ui_state", "ui_widgets", "verification_extension"]
+py-modules = ["main", "app_info", "avgsum_verification", "constants", "dolgopolsky", "io_utils", "linguist_searcher", "matrix_analysis", "search_core", "ui_icons", "ui_state", "ui_widgets", "verification_extension"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

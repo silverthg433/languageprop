@@ -36,6 +36,7 @@ All data I/O is through file pickers; there is no headless entrypoint. For quick
 ## Architecture
 
 - `main.py` — entrypoint. `WordProcessingApp` (list A/B loading, transforms, matrix, exports, plots) and `ToponymDialog` (ranking + verification). Widgets orchestrate the work; reusable calculations live in the pure modules below.
+- `app_info.py` — application name, version, description, organization, and ID shared by the UI and packaging.
 - `avgsum_verification.py` — pure AvgSUM verification run (`compute_avg_sum`, `run_avgsum_verification`). No Qt/pandas imports; the GUI passes a distorting callable and renders progress.
 - `io_utils.py` — Qt-free loading (`read_word_list_file`, `read_dictionary_file`, `read_toponym_list_file`) and Excel/Word export helpers. The GUI only selects paths and drives progress dialogs.
 - `search_core.py` — pure three-layer batch search (letter filter → Ratcliff threshold → multi-metric ranking). No Qt imports.

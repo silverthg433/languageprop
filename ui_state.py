@@ -6,8 +6,8 @@ from typing import Any
 from PyQt5.QtCore import QByteArray, QSettings
 from PyQt5.QtWidgets import QSplitter, QWidget
 
-ORGANIZATION = "LanguageProp"
-APPLICATION = "LinguistAssistant"
+from app_info import APP_ID as APPLICATION
+from app_info import APP_ORGANIZATION as ORGANIZATION
 
 
 def app_settings() -> QSettings:

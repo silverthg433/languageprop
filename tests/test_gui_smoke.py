@@ -9,6 +9,7 @@ import pytest
 QtWidgets = pytest.importorskip("PyQt5.QtWidgets")
 
 import main  # noqa: E402
+from app_info import APP_NAME, APP_VERSION  # noqa: E402
 from linguist_searcher import BatchSearcherDialog  # noqa: E402
 
 QApplication = QtWidgets.QApplication
@@ -53,6 +54,11 @@ def test_main_window_builds(app):
         assert window.words_area1.acceptDrops()
         assert window.words_area2.acceptDrops()
         assert app.styleSheet() == main.APP_STYLESHEET
+        assert window.menu_bar is not None
+        assert window.load_a_action.shortcut().toString() == "Ctrl+O"
+        assert window.load_b_action.shortcut().toString() == "Ctrl+Shift+O"
+        assert window.process_action.shortcut().toString() == "F5"
+        assert window.about_action.text() == "О программе"
     finally:
         window.close()
 
@@ -100,3 +106,15 @@ def test_run_self_test_writes_marker(tmp_path, monkeypatch):
 
     assert main.run_self_test() == 0
     assert marker.read_text(encoding="utf-8") == "ok"
+
+
+def test_info_dialog_renders_about_content(app):
+    body = f"Версия {APP_VERSION}\n\nОписание приложения."
+    dialog = main.InfoDialog("О программе", APP_NAME, body)
+    try:
+        assert dialog.windowTitle() == "О программе"
+        assert dialog.heading_label.text() == APP_NAME
+        assert dialog.body_label.text() == body
+        assert dialog.close_button.text() == "Закрыть"
+    finally:
+        dialog.close()

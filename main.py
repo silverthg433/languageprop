@@ -12,6 +12,7 @@ from openpyxl.drawing.image import Image as XLImage
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QKeySequence
 from PyQt5.QtWidgets import (
+    QAction,
     QApplication,
     QCheckBox,
     QComboBox,
@@ -22,6 +23,7 @@ from PyQt5.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenuBar,
     QMessageBox,
     QProgressDialog,
     QPushButton,
@@ -34,6 +36,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
+from app_info import APP_DESCRIPTION, APP_ID, APP_NAME, APP_ORGANIZATION, APP_VERSION
 from avgsum_verification import run_avgsum_verification
 from constants import Metric, TransformModel, is_similarity_metric
 from dolgopolsky import (
@@ -295,6 +298,40 @@ QToolTip {
     border: none;
     border-radius: 6px;
     padding: 6px 8px;
+}
+
+/* Menus */
+QMenuBar {
+    background: transparent;
+    color: #33415c;
+    padding: 2px 4px;
+}
+QMenuBar::item {
+    background: transparent;
+    padding: 5px 10px;
+    border-radius: 6px;
+}
+QMenuBar::item:selected {
+    background-color: #e6efff;
+}
+QMenu {
+    background-color: #ffffff;
+    border: 1px solid #ccd6e4;
+    border-radius: 8px;
+    padding: 4px;
+}
+QMenu::item {
+    padding: 6px 26px 6px 12px;
+    border-radius: 6px;
+}
+QMenu::item:selected {
+    background-color: #e6efff;
+    color: #172033;
+}
+QMenu::separator {
+    height: 1px;
+    background-color: #e1e7ef;
+    margin: 4px 8px;
 }
 """
 
@@ -679,6 +716,34 @@ class ToponymDialog(QDialog):
             self.verif_area.append(f"\nОшибка при экспорте/построении графиков: {e}")
 
 
+class InfoDialog(QDialog):
+    """Simple scroll-free information dialog for about/shortcut help."""
+
+    def __init__(self, title: str, heading: str, body: str, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setMinimumWidth(560)
+
+        layout = QVBoxLayout()
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(12)
+
+        self.heading_label = QLabel(heading)
+        self.heading_label.setObjectName("appTitle")
+        layout.addWidget(self.heading_label)
+
+        self.body_label = QLabel(body)
+        self.body_label.setWordWrap(True)
+        self.body_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        layout.addWidget(self.body_label)
+
+        self.close_button = QPushButton("Закрыть")
+        self.close_button.clicked.connect(self.accept)
+        layout.addWidget(self.close_button, 0, Qt.AlignRight)
+
+        self.setLayout(layout)
+
+
 class WordProcessingApp(QWidget):
     def __init__(self):
         super().__init__()
@@ -719,11 +784,12 @@ class WordProcessingApp(QWidget):
         main_layout = QVBoxLayout()
         main_layout.setContentsMargins(18, 16, 18, 16)
         main_layout.setSpacing(10)
+        self._build_menu(main_layout)
 
         title_label = QLabel("Помощник лингвиста")
         title_label.setObjectName("appTitle")
         title_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
-        subtitle_label = QLabel("Сравнительно-исторический анализ русских списков слов")
+        subtitle_label = QLabel(f"{APP_DESCRIPTION} · v{APP_VERSION}")
         subtitle_label.setObjectName("appSubtitle")
         subtitle_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         main_layout.addWidget(title_label)
@@ -897,16 +963,79 @@ class WordProcessingApp(QWidget):
         restore_splitter(self.main_splitter, "main")
         self.transform_combo.setCurrentIndex(get_int("params/transform", 0))
         self.metric_combo.setCurrentIndex(get_int("params/metric", 0))
-        self._shortcuts = [
-            QShortcut(QKeySequence("Ctrl+O"), self, activated=self.load_list1),
-            QShortcut(QKeySequence("Ctrl+Shift+O"), self, activated=self.load_list2),
-            QShortcut(QKeySequence("F5"), self, activated=self.process_words),
-        ]
 
     def closeEvent(self, event):
         save_geometry(self, "main")
         save_splitter(self.main_splitter, "main")
         super().closeEvent(event)
+
+    def _build_menu(self, layout):
+        menu_bar = QMenuBar()
+        menu_bar.setObjectName("appMenuBar")
+        self.menu_bar = menu_bar
+
+        file_menu = menu_bar.addMenu("Файл")
+        self.load_a_action = QAction("Загрузить список A…", self)
+        self.load_a_action.setShortcut(QKeySequence("Ctrl+O"))
+        self.load_a_action.triggered.connect(self.load_list1)
+        file_menu.addAction(self.load_a_action)
+
+        self.load_b_action = QAction("Загрузить список B…", self)
+        self.load_b_action.setShortcut(QKeySequence("Ctrl+Shift+O"))
+        self.load_b_action.triggered.connect(self.load_list2)
+        file_menu.addAction(self.load_b_action)
+        file_menu.addSeparator()
+
+        self.exit_action = QAction("Выход", self)
+        self.exit_action.setShortcut(QKeySequence("Ctrl+Q"))
+        self.exit_action.triggered.connect(self.close)
+        file_menu.addAction(self.exit_action)
+
+        tools_menu = menu_bar.addMenu("Инструменты")
+        self.calculator_action = QAction("Калькулятор лингвиста", self)
+        self.calculator_action.triggered.connect(self.open_toponym_dialog)
+        tools_menu.addAction(self.calculator_action)
+
+        self.batch_action = QAction("Пакетный поиск", self)
+        self.batch_action.triggered.connect(self.open_batch_searcher_dialog)
+        tools_menu.addAction(self.batch_action)
+        tools_menu.addSeparator()
+
+        self.process_action = QAction("Обработать слова", self)
+        self.process_action.setShortcut(QKeySequence("F5"))
+        self.process_action.triggered.connect(self.process_words)
+        tools_menu.addAction(self.process_action)
+
+        help_menu = menu_bar.addMenu("Справка")
+        self.shortcuts_action = QAction("Горячие клавиши", self)
+        self.shortcuts_action.triggered.connect(self.show_shortcuts)
+        help_menu.addAction(self.shortcuts_action)
+
+        self.about_action = QAction("О программе", self)
+        self.about_action.triggered.connect(self.show_about)
+        help_menu.addAction(self.about_action)
+
+        layout.setMenuBar(menu_bar)
+
+    def show_about(self):
+        body = (
+            f"Версия {APP_VERSION}\n\n"
+            f"{APP_DESCRIPTION}.\n\n"
+            "Преобразования Долгопольского D0–D3, метрики сходства и расстояния, "
+            "ранжирование топонимов, пакетный поиск и проверка устойчивости к искажениям."
+        )
+        InfoDialog("О программе", APP_NAME, body, self).exec_()
+
+    def show_shortcuts(self):
+        body = (
+            "Ctrl+O — загрузить список A\n"
+            "Ctrl+Shift+O — загрузить список B\n"
+            "F5 — обработать слова\n"
+            "Ctrl+Enter — вычислить ранжирование или запустить пакетный поиск\n"
+            "Ctrl+S — экспорт результатов калькулятора\n"
+            "Ctrl+F — поиск в результатах пакетного поиска"
+        )
+        InfoDialog("Горячие клавиши", "Горячие клавиши", body, self).exec_()
 
     def create_labeled_area(self, label_text, text_edit):
         area_layout = QVBoxLayout()
@@ -1430,8 +1559,8 @@ if __name__ == "__main__":
     if "--self-test" in sys.argv:
         sys.exit(run_self_test())
     app = QApplication(sys.argv)
-    app.setOrganizationName("LanguageProp")
-    app.setApplicationName("LinguistAssistant")
+    app.setOrganizationName(APP_ORGANIZATION)
+    app.setApplicationName(APP_ID)
     app.setStyle("Fusion")
     app.setStyleSheet(APP_STYLESHEET)
     ex = WordProcessingApp()
