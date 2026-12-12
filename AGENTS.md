@@ -58,7 +58,7 @@ All data I/O is through file pickers; there is no headless entrypoint. For quick
 
 ## Build and repo hygiene
 
-- Packaging uses the PyInstaller `.spec` files in the root, e.g. `pip install -e ".[packaging]"` then `pyinstaller "Помощник лингвиста 0.36v.spec"`. Output goes to `build/` and `dist/`.
-- `.spec`, `*.xlsx`, `verification_plots_*`, `build/`, `dist/`, `venv/`, and Python caches are gitignored even though many exist locally. Do not commit them.
+- Packaging uses `linguist_assistant.spec`: `pip install -e ".[packaging]"` then `pyinstaller --noconfirm --clean linguist_assistant.spec`. Output goes to `build/` and `dist/`; CI builds the same spec and uploads the `.exe` artifact.
+- `.spec`, `*.xlsx`, `verification_plots_*`, `build/`, `dist/`, `venv/`, and Python caches are gitignored even though many exist locally. Do not commit them. `linguist_assistant.spec` is an explicit exception kept under version control.
 - `__pycache__/` is ignored; bytecode files remain on disk but are no longer tracked in git.
 - `все_результаты*.xlsx`, `verification_avgsum_*.xlsx`, and `verification_plots_*` are generated artifacts, not source.

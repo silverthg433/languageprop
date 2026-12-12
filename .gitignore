@@ -5,6 +5,7 @@ verification_plots_20251101_193508/
 verification_plots_*/
 *.xlsx
 *.spec
+!linguist_assistant.spec
 build/
 dist/
 

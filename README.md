@@ -13,6 +13,8 @@
 - «Калькулятор лингвиста»: ранжирование кандидатов для топонима и верификация
   на искажённых наборах.
 - «Пакетный поиск»: трёхслойный поиск кандидатов по словарю.
+- Сохранение геометрии окон, последних папок и параметров поиска.
+- Горячие клавиши и перетаскивание файлов на панели списков и загрузки.
 
 ## Запуск
 
@@ -28,14 +30,17 @@ python main.py
 ```powershell
 pip install -e ".[dev]"
 ruff check .
+ruff format --check .
 mypy
 pytest
 ```
 
-- `ruff` проверяет корректность и порядок импортов; набор правил будет
-  расширяться постепенно.
-- `mypy` пока проверяет только вычислительное ядро `dolgopolsky.py`.
-- Тесты находятся в `tests/`; GUI-тестов нет, проверка интерфейса ручная.
+- `ruff` проверяет корректность, порядок импортов и форматирование.
+- `mypy` проверяет чистое ядро: `avgsum_verification.py`, `constants.py`,
+  `dolgopolsky.py`, `io_utils.py`, `matrix_analysis.py`, `search_core.py`,
+  `verification_extension.py`.
+- `pytest` запускает тесты чистых модулей и offscreen smoke-тесты интерфейса
+  (`QT_QPA_PLATFORM=offscreen`).
 
 ## Структура
 
@@ -58,7 +63,8 @@ pytest
 
 ```powershell
 pip install -e ".[packaging]"
-pyinstaller "Помощник лингвиста 0.36v.spec"
+pyinstaller --noconfirm --clean linguist_assistant.spec
 ```
 
-Готовый `.exe` появится в `dist/`.
+Готовый `.exe` появится в `dist/`. CI также собирает его и выгружает артефакт
+`linguist-assistant-windows`.
