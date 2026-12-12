@@ -14,10 +14,12 @@ QSplitter = QtWidgets.QSplitter
 QWidget = QtWidgets.QWidget
 
 from ui_state import (  # noqa: E402
+    add_recent_file,
     get_bool,
     get_float,
     get_int,
     get_last_directory,
+    get_recent_files,
     get_value,
     remember_file,
     restore_geometry,
@@ -116,3 +118,31 @@ def test_remember_file_stores_parent_directory(store):
     remember_file("dictionary", path, store)
 
     assert get_last_directory("dictionary", store) == os.path.dirname(path)
+
+
+def test_recent_files_are_newest_first_without_duplicates(store, tmp_path):
+    first = tmp_path / "first.xlsx"
+    second = tmp_path / "second.xlsx"
+
+    add_recent_file("list_a", str(first), store=store)
+    add_recent_file("list_a", str(second), store=store)
+    add_recent_file("list_a", str(first), store=store)
+
+    recent = get_recent_files("list_a", store)
+    assert [os.path.basename(path) for path in recent] == ["first.xlsx", "second.xlsx"]
+
+
+def test_recent_files_honor_limit(store, tmp_path):
+    for index in range(7):
+        add_recent_file("list_a", str(tmp_path / f"{index}.xlsx"), limit=5, store=store)
+
+    recent = get_recent_files("list_a", store)
+    assert len(recent) == 5
+    assert os.path.basename(recent[0]) == "6.xlsx"
+
+
+def test_recent_files_normalize_single_stored_string(store):
+    set_value("recent/list_b", r"C:\data\only.xlsx", store)
+
+    assert get_recent_files("list_b", store) == [r"C:\data\only.xlsx"]
+    assert get_recent_files("list_missing", store) == []

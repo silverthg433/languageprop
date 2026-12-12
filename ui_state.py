@@ -114,14 +114,42 @@ def remember_file(key: str, file_path: str, store: QSettings | None = None) -> N
     set_last_directory(key, os.path.dirname(file_path), store)
 
 
+def get_recent_files(key: str, store: QSettings | None = None) -> list[str]:
+    """Return recently used files for a role, newest first."""
+
+    raw = get_value(f"recent/{key}", [], store)
+    if isinstance(raw, str):
+        return [raw] if raw else []
+    if isinstance(raw, (list, tuple)):
+        return [str(item) for item in raw if item]
+    return []
+
+
+def add_recent_file(key: str, file_path: str, limit: int = 5, store: QSettings | None = None) -> list[str]:
+    """Add a file to a role's recent list, moving it to the front."""
+
+    if not file_path:
+        return get_recent_files(key, store)
+
+    path = os.path.abspath(file_path)
+    normalized = os.path.normcase(path)
+    items = [item for item in get_recent_files(key, store) if os.path.normcase(os.path.abspath(item)) != normalized]
+    items.insert(0, path)
+    items = items[: max(limit, 0)]
+    set_value(f"recent/{key}", items, store)
+    return items
+
+
 __all__ = [
     "APPLICATION",
     "ORGANIZATION",
+    "add_recent_file",
     "app_settings",
     "get_bool",
     "get_float",
     "get_int",
     "get_last_directory",
+    "get_recent_files",
     "get_value",
     "remember_file",
     "restore_geometry",

@@ -42,7 +42,7 @@ All data I/O is through file pickers; there is no headless entrypoint. For quick
 - `search_core.py` — pure three-layer batch search (letter filter → Ratcliff threshold → multi-metric ranking). No Qt imports.
 - `matrix_analysis.py` — NumPy-only matrix construction, sorting, statistics, dictionary extraction, and D3 metrics. GUI-agnostic and unit-tested.
 - `ui_icons.py` — small flat icons drawn with `QPainter` (no image assets); shared by the main window and dialogs.
-- `ui_state.py` — `QSettings`-backed persistence for window geometry, splitter state, last directories, and saved search parameters.
+- `ui_state.py` — `QSettings`-backed persistence for window geometry, splitter state, last directories, recent files, and saved search parameters.
 - `ui_widgets.py` — `FileDropTextEdit`/`FileDropLabel` drag-and-drop targets used for loading lists and dictionaries.
 - `constants.py` — `TransformModel`, `Metric`, and `NoiseType` enums, `NOISE_TYPES`, plus `is_similarity_metric`. Use these instead of raw 0–5 indices or noise-name strings in new code.
 - `dolgopolsky.py` — pure computational core: `transform` (models D0–D3), metrics 0–5, `compute_ranking_sum`. No Qt/pandas dependencies; safe to import and test standalone.

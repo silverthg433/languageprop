@@ -72,8 +72,10 @@ from ui_icons import (
     search_icon,
 )
 from ui_state import (
+    add_recent_file,
     get_int,
     get_last_directory,
+    get_recent_files,
     remember_file,
     restore_geometry,
     restore_splitter,
@@ -984,6 +986,10 @@ class WordProcessingApp(QWidget):
         self.load_b_action.setShortcut(QKeySequence("Ctrl+Shift+O"))
         self.load_b_action.triggered.connect(self.load_list2)
         file_menu.addAction(self.load_b_action)
+
+        self.recent_a_menu = file_menu.addMenu("Недавние списки A")
+        self.recent_b_menu = file_menu.addMenu("Недавние списки B")
+        self._refresh_recent_menus()
         file_menu.addSeparator()
 
         self.exit_action = QAction("Выход", self)
@@ -1016,6 +1022,28 @@ class WordProcessingApp(QWidget):
         help_menu.addAction(self.about_action)
 
         layout.setMenuBar(menu_bar)
+
+    def _refresh_recent_menus(self):
+        self._fill_recent_menu(self.recent_a_menu, "recent_list_a", 1, "Нет недавних файлов")
+        self._fill_recent_menu(self.recent_b_menu, "recent_list_b", 2, "Нет недавних файлов")
+
+    def _fill_recent_menu(self, menu, key, target, empty_text):
+        menu.clear()
+        paths = get_recent_files(key)
+        if not paths:
+            action = menu.addAction(empty_text)
+            action.setEnabled(False)
+            return
+        for path in paths:
+            action = menu.addAction(os.path.basename(path))
+            action.setToolTip(path)
+            action.triggered.connect(lambda _checked=False, p=path, t=target: self._open_recent(p, t))
+
+    def _open_recent(self, file_path, target):
+        if not os.path.exists(file_path):
+            QMessageBox.warning(self, "Файл не найден", f"Не удалось найти файл:\n{file_path}")
+            return
+        self._load_word_list(file_path, target)
 
     def show_about(self):
         body = (
@@ -1100,6 +1128,9 @@ class WordProcessingApp(QWidget):
             progress.setValue(100)
             progress.close()
             self.enable_buttons_if_ready()
+            role = "a" if target == 1 else "b"
+            add_recent_file(f"recent_list_{role}", file_path)
+            self._refresh_recent_menus()
         except Exception as e:
             QMessageBox.critical(self, "Ошибка", f"Не удалось загрузить список {label}:\n{e}")
 

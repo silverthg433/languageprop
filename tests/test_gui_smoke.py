@@ -118,3 +118,19 @@ def test_info_dialog_renders_about_content(app):
         assert dialog.close_button.text() == "Закрыть"
     finally:
         dialog.close()
+
+
+def test_loading_list_updates_recent_menu(app, tmp_path):
+    path = tmp_path / "words.csv"
+    path.write_text("слово\n", encoding="utf-8")
+
+    window = main.WordProcessingApp()
+    try:
+        window._load_word_list(str(path), 1)
+
+        actions = window.recent_a_menu.actions()
+        assert actions
+        assert actions[0].text() == "words.csv"
+        assert actions[0].toolTip() == os.path.abspath(str(path))
+    finally:
+        window.close()
