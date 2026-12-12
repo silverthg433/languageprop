@@ -20,12 +20,14 @@ from PyQt5.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
     QTextEdit,
     QVBoxLayout,
+    QWidget,
 )
 
 from dolgopolsky import transform as dolgopolsky_transform
@@ -35,6 +37,7 @@ from search_core import (
     multimetric_analysis,
     ro_filter,
 )
+from ui_icons import PRIMARY_COLOR, chart_icon, folder_icon, play_icon, save_icon
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +137,8 @@ class BatchSearcherDialog(QDialog):
         self.setMinimumSize(960, 680)
 
         layout = QVBoxLayout()
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(10)
 
         data_group = QGroupBox("Данные")
         data_layout = QVBoxLayout()
@@ -145,7 +150,7 @@ class BatchSearcherDialog(QDialog):
         dict_layout.addWidget(self.dict_label)
         dict_layout.addStretch()
 
-        self.load_dict_button = QPushButton("Загрузить словарь")
+        self.load_dict_button = QPushButton(folder_icon(), "Загрузить словарь")
         self.load_dict_button.clicked.connect(self.load_dictionary)
         dict_layout.addWidget(self.load_dict_button)
 
@@ -169,7 +174,7 @@ class BatchSearcherDialog(QDialog):
         toponyms_layout.addWidget(self.toponyms_label)
         toponyms_layout.addStretch()
 
-        self.load_toponyms_button = QPushButton("Загрузить список")
+        self.load_toponyms_button = QPushButton(folder_icon(), "Загрузить список")
         self.load_toponyms_button.clicked.connect(self.load_toponyms)
         toponyms_layout.addWidget(self.load_toponyms_button)
 
@@ -256,32 +261,35 @@ class BatchSearcherDialog(QDialog):
         layout.addWidget(params_group)
 
         button_group = QGroupBox("Управление")
-        button_layout = QHBoxLayout()
+        button_layout = QGridLayout()
+        button_layout.setSpacing(8)
 
-        self.start_button = QPushButton("▶ Начать пакетный поиск")
+        self.start_button = QPushButton(play_icon(PRIMARY_COLOR), "Начать пакетный поиск")
+        self.start_button.setObjectName("primaryButton")
         self.start_button.clicked.connect(self.start_batch_search)
         self.start_button.setEnabled(False)
-        button_layout.addWidget(self.start_button)
+        button_layout.addWidget(self.start_button, 0, 0)
 
         self.pause_button = QPushButton("Пауза")
         self.pause_button.clicked.connect(self.toggle_pause)
         self.pause_button.setEnabled(False)
-        button_layout.addWidget(self.pause_button)
+        button_layout.addWidget(self.pause_button, 0, 1)
 
         self.stop_button = QPushButton("Остановить")
         self.stop_button.clicked.connect(self.stop_batch_search)
         self.stop_button.setEnabled(False)
-        button_layout.addWidget(self.stop_button)
+        button_layout.addWidget(self.stop_button, 0, 2)
 
-        self.export_button = QPushButton("Экспорт всех результатов")
+        self.export_button = QPushButton(save_icon(), "Экспорт всех результатов")
         self.export_button.clicked.connect(self.export_all_results)
         self.export_button.setEnabled(False)
-        button_layout.addWidget(self.export_button)
+        button_layout.addWidget(self.export_button, 1, 0)
 
-        self.view_button = QPushButton("Просмотр результатов")
+        self.view_button = QPushButton(chart_icon(), "Просмотр результатов")
         self.view_button.clicked.connect(self.view_results)
         self.view_button.setEnabled(False)
-        button_layout.addWidget(self.view_button)
+        button_layout.addWidget(self.view_button, 1, 1)
+        button_layout.setColumnStretch(2, 1)
 
         button_group.setLayout(button_layout)
         layout.addWidget(button_group)
@@ -323,7 +331,7 @@ class BatchSearcherDialog(QDialog):
         self.clear_log_button.clicked.connect(self.clear_log)
         log_buttons.addWidget(self.clear_log_button)
 
-        self.save_log_button = QPushButton("Сохранить лог")
+        self.save_log_button = QPushButton(save_icon(), "Сохранить лог")
         self.save_log_button.clicked.connect(self.save_log)
         log_buttons.addStretch()
         log_buttons.addWidget(self.save_log_button)
@@ -342,9 +350,23 @@ class BatchSearcherDialog(QDialog):
         splitter.addWidget(log_group)
         splitter.addWidget(stats_group)
         splitter.setSizes([400, 150])
+        splitter.setMinimumHeight(280)
 
         layout.addWidget(splitter)
-        self.setLayout(layout)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.NoFrame)
+
+        content = QWidget()
+        content.setObjectName("dialogContent")
+        content.setLayout(layout)
+        scroll.setWidget(content)
+
+        outer = QVBoxLayout()
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scroll)
+        self.setLayout(outer)
 
     def _read_tabular_or_text(self, file_path):
         if file_path.endswith('.xlsx'):

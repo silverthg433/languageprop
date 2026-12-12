@@ -17,12 +17,15 @@ from PyQt5.QtWidgets import (
     QDialog,
     QFileDialog,
     QGridLayout,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
     QProgressDialog,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QSplitter,
     QTextEdit,
     QVBoxLayout,
@@ -54,6 +57,15 @@ from matrix_analysis import (
     compute_matrix_statistics,
     sort_matrices,
 )
+from ui_icons import (
+    PRIMARY_COLOR,
+    calculator_icon,
+    chart_icon,
+    folder_icon,
+    play_icon,
+    save_icon,
+    search_icon,
+)
 from verification_extension import VerificationSuite
 
 logger = logging.getLogger(__name__)
@@ -66,6 +78,13 @@ QWidget {
 }
 QDialog, QWidget#appRoot {
     background-color: #f4f6fa;
+}
+QScrollArea {
+    border: none;
+    background: transparent;
+}
+QWidget#dialogContent {
+    background: transparent;
 }
 QLabel {
     background: transparent;
@@ -91,6 +110,7 @@ QPushButton {
     border-radius: 8px;
     padding: 7px 14px;
     min-height: 18px;
+    qproperty-iconSize: 16px 16px;
 }
 QPushButton:hover {
     background-color: #edf3ff;
@@ -107,6 +127,25 @@ QPushButton:disabled {
     color: #9aa7b8;
     background-color: #f0f3f7;
     border-color: #e1e7ef;
+}
+QPushButton#primaryButton {
+    background-color: #2f6fed;
+    color: #ffffff;
+    border: 1px solid #2f6fed;
+    font-weight: 600;
+}
+QPushButton#primaryButton:hover {
+    background-color: #1f5fdd;
+    border-color: #1f5fdd;
+}
+QPushButton#primaryButton:pressed {
+    background-color: #1a51bd;
+    border-color: #1a51bd;
+}
+QPushButton#primaryButton:disabled {
+    background-color: #a9c0ea;
+    border-color: #a9c0ea;
+    color: #f3f7ff;
 }
 
 /* Text inputs */
@@ -259,6 +298,10 @@ class ToponymDialog(QDialog):
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(10)
 
+        title_label = QLabel("Калькулятор лингвиста")
+        title_label.setObjectName("appTitle")
+        layout.addWidget(title_label)
+
         grid = QGridLayout()
         grid.setSpacing(8)
         grid.addWidget(QLabel("Топоним (ввод вручную):"), 0, 0)
@@ -267,6 +310,7 @@ class ToponymDialog(QDialog):
 
         grid.addWidget(QLabel("Кандидаты (по одному на строку):"), 1, 0)
         self.candidates_input = QTextEdit()
+        self.candidates_input.setMinimumHeight(140)
         self.candidates_input.setPlaceholderText("Введите список кандидатов, по одному на строку")
         grid.addWidget(self.candidates_input, 1, 1)
 
@@ -282,20 +326,22 @@ class ToponymDialog(QDialog):
 
         layout.addLayout(grid)
 
-        btn_layout = QHBoxLayout()
-        self.compute_button = QPushButton("Вычислить ранжирование")
+        btn_layout = QGridLayout()
+        btn_layout.setSpacing(8)
+        self.compute_button = QPushButton(play_icon(), "Вычислить ранжирование")
         self.compute_button.clicked.connect(self.compute_ranking)
-        btn_layout.addWidget(self.compute_button)
+        btn_layout.addWidget(self.compute_button, 0, 0)
 
-        self.export_button = QPushButton("Экспорт ранжирования в Excel")
+        self.export_button = QPushButton(save_icon(), "Экспорт ранжирования в Excel")
         self.export_button.clicked.connect(self.export_results)
         self.export_button.setEnabled(False)
-        btn_layout.addWidget(self.export_button)
+        btn_layout.addWidget(self.export_button, 0, 1)
 
-        self.verify_button = QPushButton("▶ Верификация")
+        self.verify_button = QPushButton(chart_icon(), "▶ Верификация")
         self.verify_button.setToolTip("Генерация искажённых наборов и усреднение AvgSUM по кандидатам")
         self.verify_button.clicked.connect(self.run_verification_from_dialog)
-        btn_layout.addWidget(self.verify_button)
+        btn_layout.addWidget(self.verify_button, 1, 0, 1, 2)
+        btn_layout.setColumnStretch(1, 1)
 
         layout.addLayout(btn_layout)
 
@@ -303,6 +349,7 @@ class ToponymDialog(QDialog):
         self.result_area = QTextEdit()
         self.result_area.setObjectName("resultArea")
         self.result_area.setReadOnly(True)
+        self.result_area.setMinimumHeight(160)
         layout.addWidget(self.result_area)
 
         layout.addWidget(QLabel("Результаты верификации:"))
@@ -312,7 +359,19 @@ class ToponymDialog(QDialog):
         self.verif_area.setMinimumHeight(220)
         layout.addWidget(self.verif_area)
 
-        self.setLayout(layout)
+        content = QWidget()
+        content.setObjectName("dialogContent")
+        content.setLayout(layout)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.NoFrame)
+        scroll.setWidget(content)
+
+        outer = QVBoxLayout()
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scroll)
+        self.setLayout(outer)
 
         self.last_results = None
         self._last_verif_results = None
@@ -625,39 +684,48 @@ class WordProcessingApp(QWidget):
 
         title_label = QLabel("Помощник лингвиста")
         title_label.setObjectName("appTitle")
+        title_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         subtitle_label = QLabel("Сравнительно-исторический анализ русских списков слов")
         subtitle_label.setObjectName("appSubtitle")
+        subtitle_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         main_layout.addWidget(title_label)
         main_layout.addWidget(subtitle_label)
 
+        data_group = QGroupBox("Данные")
         data_buttons_layout = QHBoxLayout()
         data_buttons_layout.setSpacing(8)
-        self.load_button1 = QPushButton("Загрузить список A")
+        self.load_button1 = QPushButton(folder_icon(), "Загрузить список A")
         self.load_button1.clicked.connect(self.load_list1)
         data_buttons_layout.addWidget(self.load_button1)
 
-        self.load_button2 = QPushButton("Загрузить список B")
+        self.load_button2 = QPushButton(folder_icon(), "Загрузить список B")
         self.load_button2.clicked.connect(self.load_list2)
         data_buttons_layout.addWidget(self.load_button2)
 
-        self.toponym_button = QPushButton("Калькулятор лингвиста")
+        self.toponym_button = QPushButton(calculator_icon(), "Калькулятор лингвиста")
         self.toponym_button.clicked.connect(self.open_toponym_dialog)
         data_buttons_layout.addWidget(self.toponym_button)
 
-        self.batch_searcher_button = QPushButton("Пакетный поиск")
+        self.batch_searcher_button = QPushButton(search_icon(), "Пакетный поиск")
         self.batch_searcher_button.clicked.connect(self.open_batch_searcher_dialog)
         data_buttons_layout.addWidget(self.batch_searcher_button)
 
-        self.process_button = QPushButton("Обработать слова")
+        self.process_button = QPushButton(play_icon(PRIMARY_COLOR), "Обработать слова")
+        self.process_button.setObjectName("primaryButton")
         self.process_button.clicked.connect(self.process_words)
         self.process_button.setMinimumHeight(38)
         data_buttons_layout.addWidget(self.process_button)
+        data_buttons_layout.addStretch()
+        data_group.setLayout(data_buttons_layout)
+        main_layout.addWidget(data_group)
 
-        main_layout.addLayout(data_buttons_layout)
-
-        model_group = QHBoxLayout()
-        model_group.addWidget(QLabel("Модель преобразования:"))
+        model_box = QGroupBox("Модель и метрика")
+        model_group = QGridLayout()
+        model_group.setHorizontalSpacing(10)
+        model_group.setVerticalSpacing(8)
+        model_group.addWidget(QLabel("Модель преобразования:"), 0, 0)
         self.transform_combo = QComboBox()
+        self.transform_combo.setMinimumWidth(250)
         self.transform_combo.addItems([
             "D0: Без преобразований",
             "D1: Гласные и согласные",
@@ -665,10 +733,11 @@ class WordProcessingApp(QWidget):
             "D3: Первые две согласные"
         ])
         self.transform_combo.currentIndexChanged.connect(self.update_transform_type)
-        model_group.addWidget(self.transform_combo)
+        model_group.addWidget(self.transform_combo, 0, 1)
 
-        model_group.addWidget(QLabel("Метрика сравнения:"))
+        model_group.addWidget(QLabel("Метрика сравнения:"), 0, 2)
         self.metric_combo = QComboBox()
+        self.metric_combo.setMinimumWidth(250)
         self.metric_combo.addItems([
             "Ratcliff Similarity",
             "Longest Common Substring",
@@ -678,80 +747,87 @@ class WordProcessingApp(QWidget):
             "Cosine Distance"
         ])
         self.metric_combo.currentIndexChanged.connect(self.update_metric_type)
-        model_group.addWidget(self.metric_combo)
+        model_group.addWidget(self.metric_combo, 0, 3)
+        model_group.setColumnStretch(4, 1)
+        model_box.setLayout(model_group)
+        main_layout.addWidget(model_box)
 
-        model_group.addStretch()
-        main_layout.addLayout(model_group)
-
+        export_box = QGroupBox("Экспорт результатов")
         export_group = QHBoxLayout()
-        export_group.addWidget(QLabel("Экспорт результатов:"))
+        export_group.setSpacing(8)
 
-        self.export_button = QPushButton("Матрица")
+        self.export_button = QPushButton(save_icon(), "Матрица")
         self.export_button.clicked.connect(self.export_to_excel)
         self.export_button.setEnabled(False)
         export_group.addWidget(self.export_button)
 
-        self.export_sorted_matrix_button = QPushButton("Отсорт. матрица")
+        self.export_sorted_matrix_button = QPushButton(save_icon(), "Отсорт. матрица")
         self.export_sorted_matrix_button.clicked.connect(self.export_sorted_matrix_to_excel)
         self.export_sorted_matrix_button.setEnabled(False)
         export_group.addWidget(self.export_sorted_matrix_button)
 
-        self.export_dict_button = QPushButton("Словарь")
+        self.export_dict_button = QPushButton(save_icon(), "Словарь")
         self.export_dict_button.clicked.connect(self.export_dictionary_to_excel)
         self.export_dict_button.setEnabled(False)
         export_group.addWidget(self.export_dict_button)
 
-        self.export_word_button = QPushButton("Отчет в Word")
+        self.export_word_button = QPushButton(save_icon(), "Отчет в Word")
         self.export_word_button.clicked.connect(self.export_to_word)
         self.export_word_button.setEnabled(False)
         export_group.addWidget(self.export_word_button)
 
-        self.export_complex_dict_button = QPushButton("Комплексный словарь")
+        self.export_complex_dict_button = QPushButton(save_icon(), "Комплексный словарь")
         self.export_complex_dict_button.clicked.connect(self.export_complex_dictionary_to_excel)
         self.export_complex_dict_button.setEnabled(False)
         export_group.addWidget(self.export_complex_dict_button)
 
-        main_layout.addLayout(export_group)
+        export_group.addStretch()
+        export_box.setLayout(export_group)
+        main_layout.addWidget(export_box)
 
-        analysis_group = QHBoxLayout()
-        analysis_group.addWidget(QLabel("Визуализация:"))
+        analysis_box = QGroupBox("Визуализация и анализ")
+        analysis_group = QGridLayout()
+        analysis_group.setHorizontalSpacing(8)
+        analysis_group.setVerticalSpacing(8)
 
-        self.graph_button = QPushButton("График средних")
+        analysis_group.addWidget(QLabel("Графики:"), 0, 0)
+
+        self.graph_button = QPushButton(chart_icon(), "График средних")
         self.graph_button.clicked.connect(self.plot_averages_graph)
         self.graph_button.setEnabled(False)
-        analysis_group.addWidget(self.graph_button)
+        analysis_group.addWidget(self.graph_button, 0, 1)
 
-        self.dict_graph_button = QPushButton("График словаря")
+        self.dict_graph_button = QPushButton(chart_icon(), "График словаря")
         self.dict_graph_button.clicked.connect(self.plot_dictionary_averages_graph)
         self.dict_graph_button.setEnabled(False)
-        analysis_group.addWidget(self.dict_graph_button)
+        analysis_group.addWidget(self.dict_graph_button, 0, 2)
 
-        self.plot_history_button = QPushButton("График замещения")
+        self.plot_history_button = QPushButton(chart_icon(), "График замещения")
         self.plot_history_button.clicked.connect(self.plot_replacement_history)
         self.plot_history_button.setEnabled(False)
-        analysis_group.addWidget(self.plot_history_button)
+        analysis_group.addWidget(self.plot_history_button, 0, 3)
 
-        analysis_group.addStretch()
-
-        analysis_group.addWidget(QLabel("Анализ замещения:"))
+        analysis_group.addWidget(QLabel("Анализ замещения:"), 1, 0)
         self.n_input = QLineEdit()
         self.n_input.setPlaceholderText("Шаг N")
         self.n_input.setMaximumWidth(80)
-        analysis_group.addWidget(self.n_input)
+        analysis_group.addWidget(self.n_input, 1, 1)
 
-        self.replace_button = QPushButton("Запустить")
+        self.replace_button = QPushButton(play_icon(), "Запустить")
         self.replace_button.clicked.connect(self.run_replacement_test)
-        analysis_group.addWidget(self.replace_button)
+        analysis_group.addWidget(self.replace_button, 1, 2)
 
         self.chk_avg = QCheckBox("Среднее по матрице")
         self.chk_avg.setChecked(True)
-        analysis_group.addWidget(self.chk_avg)
+        analysis_group.addWidget(self.chk_avg, 1, 3)
 
         self.chk_max = QCheckBox("Среднее от максимумов")
         self.chk_max.setChecked(True)
-        analysis_group.addWidget(self.chk_max)
+        analysis_group.addWidget(self.chk_max, 1, 4)
 
-        main_layout.addLayout(analysis_group)
+        analysis_group.setColumnStretch(5, 1)
+        analysis_box.setLayout(analysis_group)
+        main_layout.addWidget(analysis_box)
 
         splitter = QSplitter(Qt.Horizontal)
         self.words_area1 = QTextEdit()
@@ -772,7 +848,7 @@ class WordProcessingApp(QWidget):
         self.dictionary_area.setReadOnly(True)
         splitter.addWidget(self.create_labeled_area("Словарь соответствий", self.dictionary_area))
 
-        main_layout.addWidget(splitter)
+        main_layout.addWidget(splitter, 1)
         self.setLayout(main_layout)
 
     def create_labeled_area(self, label_text, text_edit):
