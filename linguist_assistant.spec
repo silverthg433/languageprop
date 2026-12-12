@@ -5,7 +5,9 @@ a = Analysis(
     pathex=[],
     binaries=[],
     datas=[],
-    hiddenimports=[],
+    # NumPy 2.5's C extension imports this Python module at runtime, so the
+    # static analyzer cannot discover it in a frozen application.
+    hiddenimports=["numpy._core._exceptions"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

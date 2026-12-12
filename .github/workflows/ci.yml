@@ -51,6 +51,25 @@ jobs:
       - name: Build executable
         run: pyinstaller --noconfirm --clean linguist_assistant.spec
 
+      - name: Smoke-test executable
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $marker = Join-Path $env:RUNNER_TEMP "linguist-selftest.txt"
+          $env:LINGUIST_SELFTEST_MARKER = $marker
+          $exe = (Get-ChildItem dist/*.exe | Select-Object -First 1).FullName
+          $process = Start-Process -FilePath $exe -ArgumentList "--self-test" -PassThru
+          if (-not $process.WaitForExit(30000)) {
+            Stop-Process -Id $process.Id -Force
+            throw "Executable did not finish the self-test within 30 seconds."
+          }
+          if ($process.ExitCode -ne 0) {
+            throw "Executable self-test failed with exit code $($process.ExitCode)."
+          }
+          if (-not (Test-Path $marker)) {
+            throw "Executable self-test marker was not created."
+          }
+
       - name: Upload executable
         uses: actions/upload-artifact@v4
         with:

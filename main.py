@@ -1412,7 +1412,23 @@ class WordProcessingApp(QWidget):
             logger.exception("Ошибка при построении графика замещения")
 
 
+def run_self_test() -> int:
+    """Write a startup marker for frozen-build smoke tests.
+
+    All heavy modules (NumPy, pandas, matplotlib, PyQt5) are imported at module
+    load time, so reaching this function proves they were bundled correctly.
+    """
+
+    marker = os.environ.get("LINGUIST_SELFTEST_MARKER")
+    if marker:
+        with open(marker, "w", encoding="utf-8") as marker_file:
+            marker_file.write("ok")
+    return 0
+
+
 if __name__ == "__main__":
+    if "--self-test" in sys.argv:
+        sys.exit(run_self_test())
     app = QApplication(sys.argv)
     app.setOrganizationName("LanguageProp")
     app.setApplicationName("LinguistAssistant")

@@ -92,3 +92,11 @@ def test_batch_dialog_is_scrollable(app):
         assert dialog.isVisible()
     finally:
         dialog.close()
+
+
+def test_run_self_test_writes_marker(tmp_path, monkeypatch):
+    marker = tmp_path / "marker.txt"
+    monkeypatch.setenv("LINGUIST_SELFTEST_MARKER", str(marker))
+
+    assert main.run_self_test() == 0
+    assert marker.read_text(encoding="utf-8") == "ok"
