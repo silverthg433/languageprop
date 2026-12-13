@@ -26,9 +26,9 @@ All data I/O is through file pickers; there is no headless entrypoint. For quick
 
 ## Testing and verification
 
-- `pytest` covers the pure modules (`dolgopolsky.py`, `profiles.py`, `matrix_analysis.py`, `io_utils.py`, `search_core.py`, `avgsum_verification.py`, `constants.py`), the verification RNG/noise helpers, `ui_state` and `ui_profiles` persistence helpers, and offscreen GUI smoke tests (`tests/test_gui_smoke.py`, `tests/test_ui_profiles.py`) that build the windows and dialogs with `QT_QPA_PLATFORM=offscreen`.
+- `pytest` covers the pure modules (`dolgopolsky.py`, `profiles.py`, `matrix_analysis.py`, `io_utils.py`, `search_core.py`, `statistics_core.py`, `avgsum_verification.py`, `constants.py`), the verification RNG/noise helpers, `ui_state` and `ui_profiles` persistence helpers, and offscreen GUI smoke tests (`tests/test_gui_smoke.py`, `tests/test_ui_profiles.py`) that build the windows and dialogs with `QT_QPA_PLATFORM=offscreen`.
 - `ruff` uses a conservative-in-progress rule set (`B`, `C4`, `E4`, `E7`, `E9`, `F`, `I`, `SIM`, `UP`) configured in `pyproject.toml`; raise it incrementally rather than reformatting the whole repo.
-- `mypy` is scoped to `avgsum_verification.py`, `constants.py`, `dolgopolsky.py`, `io_utils.py`, `matrix_analysis.py`, `profiles.py`, `search_core.py`, and `verification_extension.py` for now; expand the `files` list as modules gain annotations.
+- `mypy` is scoped to `avgsum_verification.py`, `constants.py`, `dolgopolsky.py`, `io_utils.py`, `matrix_analysis.py`, `profiles.py`, `search_core.py`, `statistics_core.py`, and `verification_extension.py` for now; expand the `files` list as modules gain annotations.
 - CI is `.github/workflows/ci.yml` (lint → mypy → pytest).
 - End-to-end verification is manual in the GUI: `Калькулятор лингвиста` → `▶ Верификация`, or `Пакетный поиск`.
 - A full verification run is expensive: 8 noise types × 6 levels × 5 trials over the loaded word list.
@@ -39,7 +39,8 @@ All data I/O is through file pickers; there is no headless entrypoint. For quick
 - `app_info.py` — application name, version, description, organization, and ID shared by the UI and packaging.
 - `avgsum_verification.py` — pure AvgSUM verification run (`compute_avg_sum`, `run_avgsum_verification`). No Qt/pandas imports; the GUI passes a distorting callable and renders progress.
 - `io_utils.py` — Qt-free loading (`read_word_list_file`, `read_dictionary_file`, `read_toponym_list_file`) and Excel/Word export helpers. The GUI only selects paths and drives progress dialogs.
-- `search_core.py` — pure three-layer batch search (letter filter → Ratcliff threshold → multi-metric ranking). No Qt imports.
+- `search_core.py` — pure three-layer batch search (letter filter → Ratcliff threshold → multi-metric ranking). No Qt imports. `multimetric_analysis(pair_observer=...)` reports every scored pair before filtering and top-N truncation.
+- `statistics_core.py` — Qt-free, pandas-free quantitative statistics: cumulative `P` thresholds, Damerau/classic Levenshtein distance buckets, conditional root matches by common prefix, per-toponym counters. `io_utils.build_statistics_dataframes` turns it into Excel sheets.
 - `matrix_analysis.py` — NumPy-only matrix construction, sorting, statistics, dictionary extraction, and D3 metrics. GUI-agnostic and unit-tested.
 - `ui_icons.py` — small flat icons drawn with `QPainter` (no image assets); shared by the main window and dialogs.
 - `ui_state.py` — `QSettings`-backed persistence for window geometry, splitter state, last directories, recent files, and saved search parameters.

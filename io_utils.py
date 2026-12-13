@@ -13,6 +13,7 @@ import pandas as pd
 
 from dolgopolsky import RUSSIAN_ALPHABET, compute_similarity_metrics
 from matrix_analysis import MatrixStatistics
+from statistics_core import StatisticsAccumulator
 
 try:
     from docx import Document
@@ -382,12 +383,24 @@ def export_matrix_report_to_word(
     return file_path
 
 
+def build_statistics_dataframes(statistics: StatisticsAccumulator) -> dict[str, pd.DataFrame]:
+    """Return the quantitative-statistics sheets as name → DataFrame mapping."""
+
+    return {
+        "Статистика P": pd.DataFrame(statistics.rating_rows()),
+        "Статистика Lev": pd.DataFrame(statistics.levenshtein_rows()),
+        "Корни": pd.DataFrame(statistics.root_rows()),
+        "Статистика по топонимам": pd.DataFrame(statistics.per_toponym_rows()),
+    }
+
+
 __all__ = [
     "TransformFn",
     "build_complex_dictionary_dataframe",
     "build_d3_dataframe",
     "build_dictionary_dataframe",
     "build_matrix_dataframe",
+    "build_statistics_dataframes",
     "export_d3_report_to_word",
     "export_matrix_report_to_word",
     "read_word_list_file",

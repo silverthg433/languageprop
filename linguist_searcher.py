@@ -33,13 +33,18 @@ from PyQt5.QtWidgets import (
 )
 
 from dolgopolsky import transform as dolgopolsky_transform
-from io_utils import read_dictionary_file, read_toponym_list_file
+from io_utils import (
+    build_statistics_dataframes,
+    read_dictionary_file,
+    read_toponym_list_file,
+)
 from search_core import (
     exclude_similar_candidates,
     fast_filter,
     multimetric_analysis,
     ro_filter,
 )
+from statistics_core import StatisticsAccumulator
 from ui_icons import PRIMARY_COLOR, chart_icon, folder_icon, play_icon, save_icon
 from ui_profiles import ProfileController, ProfileSelector
 from ui_state import (
@@ -70,6 +75,8 @@ class SearchWorker(QThread):
         self.dictionary = dictionary
         self.params = params
         self.cancelled = False
+        # Every scored pair is counted here, before top-N truncation.
+        self.statistics = StatisticsAccumulator()
 
     def run(self):
         try:
@@ -109,6 +116,7 @@ class SearchWorker(QThread):
                 progress_callback=lambda i, total: self.progress.emit(60 + int(30 * i / total)),
                 should_cancel=lambda: self.cancelled,
                 profile=self.params.get("profile"),
+                pair_observer=self.statistics.add_pair,
             )
             self.progress.emit(90)
 
@@ -142,6 +150,7 @@ class BatchSearcherDialog(QDialog):
         self.translations = {}
         self.toponyms = []
         self.all_results = []
+        self.all_statistics = StatisticsAccumulator()
         self.batch_workers = []
         self.current_search_index = 0
         self.dictionary_loaded = False
@@ -622,6 +631,7 @@ class BatchSearcherDialog(QDialog):
             return
 
         self.all_results = []
+        self.all_statistics = StatisticsAccumulator()
         self.batch_workers = []
         self.current_search_index = 0
 
@@ -699,6 +709,11 @@ class BatchSearcherDialog(QDialog):
         current_toponym = self.toponyms[self.current_search_index]
         transform_type = self.model_combo.currentIndex()
         toponym_transformed = dolgopolsky_transform(current_toponym, transform_type, self.profile_controller.resolved)
+
+        worker = self.sender()
+        worker_statistics = getattr(worker, "statistics", None)
+        if worker_statistics is not None and self.all_statistics is not None:
+            self.all_statistics.merge(worker_statistics)
 
         self.all_results.append(
             {
@@ -814,6 +829,13 @@ class BatchSearcherDialog(QDialog):
             stats += f"\nФильтр по рейтингу: ≥ {self.rating_threshold.value()}"
 
         stats += "\n\nПримеры лучших совпадений:\n" + "\n".join(f"• {match}" for match in best_matches)
+        if self.all_statistics is not None:
+            stats += (
+                "\n\nКоличественная статистика (все пары после RO-фильтра):\n"
+                f"• Пар: {self.all_statistics.total_pairs}\n"
+                f"• Полных совпадений P = 3.0: {self.all_statistics.full_matches}\n"
+                f"• Уникальных слов-кандидатов: {len(self.all_statistics.unique_words)}"
+            )
         self.stats_text.setPlainText(stats.strip())
 
     def get_total_candidates(self):
@@ -901,6 +923,9 @@ class BatchSearcherDialog(QDialog):
                     ],
                 }
             )
+            if self.all_statistics is not None:
+                parameters = pd.DataFrame(self.all_statistics.parameters_rows())
+                params_df = pd.concat([params_df, parameters], ignore_index=True)
 
             stats_df = pd.DataFrame(
                 {
@@ -927,6 +952,9 @@ class BatchSearcherDialog(QDialog):
                 df.to_excel(writer, sheet_name="Результаты", index=False)
                 params_df.to_excel(writer, sheet_name="Параметры", index=False)
                 stats_df.to_excel(writer, sheet_name="Статистика", index=False)
+                if self.all_statistics is not None:
+                    for sheet_name, frame in build_statistics_dataframes(self.all_statistics).items():
+                        frame.to_excel(writer, sheet_name=sheet_name, index=False)
 
                 summary_data = []
                 for batch_result in self.all_results:
@@ -949,7 +977,8 @@ class BatchSearcherDialog(QDialog):
                 f"Все результаты успешно экспортированы!\n\n"
                 f"Файл: {file_path}\n"
                 f"Записей: {len(all_data)}\n"
-                f"Топонимов: {len(self.all_results)}",
+                f"Топонимов: {len(self.all_results)}\n"
+                f"Пар в количественной статистике: {self.all_statistics.total_pairs if self.all_statistics else 0}",
             )
 
         except Exception as e:

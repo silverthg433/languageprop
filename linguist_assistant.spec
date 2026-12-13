@@ -23,7 +23,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="Помощник лингвиста 0.39",
+    name="Помощник лингвиста 0.40",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

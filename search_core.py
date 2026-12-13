@@ -18,6 +18,7 @@ from dolgopolsky import transform as dolgopolsky_transform
 from profiles import PhonemeProfile, ResolvedProfile
 
 SearchResult = dict[str, Any]
+PairObserver = Callable[[str, str, str, str, float], None]
 
 
 def transform_for_search(
@@ -140,8 +141,14 @@ def multimetric_analysis(
     progress_callback: Callable[[int, int], None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
     profile: ResolvedProfile | PhonemeProfile | None = None,
+    pair_observer: PairObserver | None = None,
 ) -> list[SearchResult]:
-    """Layer 3: score candidates by RO + LCS + LEV and return the best ones."""
+    """Layer 3: score candidates by RO + LCS + LEV and return the best ones.
+
+    ``pair_observer`` receives every scored pair (before the rating filter,
+    duplicate removal and top-N truncation) so callers can accumulate
+    quantitative statistics over the full candidate space.
+    """
 
     toponym_transformed = transform_for_search(toponym, transform_type, profile)
     total_cands = len(candidates)
@@ -156,6 +163,9 @@ def multimetric_analysis(
         lcs2 = compute_lcs2(toponym_transformed, word_transformed)
         lev = compute_lev(toponym_transformed, word_transformed)
         rating = ro + lcs2 + lev
+
+        if pair_observer is not None:
+            pair_observer(toponym, cand["word"], toponym_transformed, word_transformed, rating)
 
         if use_rating_filter and rating < rating_threshold:
             continue
@@ -186,6 +196,7 @@ def multimetric_analysis(
 
 
 __all__ = [
+    "PairObserver",
     "SearchResult",
     "compute_lcs2",
     "compute_lev",

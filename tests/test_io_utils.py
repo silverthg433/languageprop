@@ -9,6 +9,7 @@ from io_utils import (
     build_d3_dataframe,
     build_dictionary_dataframe,
     build_matrix_dataframe,
+    build_statistics_dataframes,
     export_d3_report_to_word,
     export_matrix_report_to_word,
     read_dictionary_file,
@@ -21,6 +22,7 @@ from io_utils import (
     write_matrix_excel,
 )
 from matrix_analysis import compute_matrix_statistics
+from statistics_core import StatisticsAccumulator
 
 
 def _write_csv(path, text, encoding):
@@ -244,6 +246,20 @@ def test_write_complex_dictionary_excel_includes_profile(tmp_path):
         "Профили классов",
     ]
     assert params["Значение"].tolist() == ["D1", "Ratcliff", "Русский + Якутский"]
+
+
+def test_build_statistics_dataframes_returns_sheet_rows():
+    accumulator = StatisticsAccumulator()
+    accumulator.add_pair("молоко", "молоток", "молоко", "молоток", 2.55)
+    accumulator.add_pair("молоко", "молоко", "молоко", "молоко", 3.0)
+
+    frames = build_statistics_dataframes(accumulator)
+
+    assert list(frames) == ["Статистика P", "Статистика Lev", "Корни", "Статистика по топонимам"]
+    rating = frames["Статистика P"]
+    assert rating.loc[rating["Порог"] == "P = 3.0", "Пар всего"].item() == 1
+    assert frames["Статистика по топонимам"]["Пар после RO-фильтра"].item() == 2
+    assert len(frames["Корни"]) == 5
 
 
 def test_export_matrix_report_to_word(tmp_path):

@@ -12,6 +12,7 @@ import main  # noqa: E402
 from app_info import APP_NAME, APP_VERSION  # noqa: E402
 from linguist_searcher import BatchSearcherDialog  # noqa: E402
 from profiles import ClassGroup, PhonemeProfile  # noqa: E402
+from statistics_core import StatisticsAccumulator  # noqa: E402
 from ui_profiles import ProfileState  # noqa: E402
 
 QApplication = QtWidgets.QApplication
@@ -167,3 +168,87 @@ def test_main_window_transform_uses_active_profile(app):
     finally:
         window.profile_controller.apply(ProfileState())
         window.close()
+
+
+def test_toponym_export_writes_statistics_sheets(app, tmp_path, monkeypatch):
+    from openpyxl import load_workbook
+
+    dialog = main.ToponymDialog()
+    try:
+        dialog.toponym_input.setText("молоко")
+        dialog.candidates_input.setPlainText("молоко\nмолоток\nгород")
+        dialog.compute_ranking()
+        assert "Количественная статистика" in dialog.result_area.toPlainText()
+
+        target = tmp_path / "ranking.xlsx"
+        monkeypatch.setattr(
+            QtWidgets.QFileDialog,
+            "getSaveFileName",
+            staticmethod(lambda *args, **kwargs: (str(target), "Excel Files (*.xlsx)")),
+        )
+        dialog.export_results()
+
+        workbook = load_workbook(target)
+        assert workbook.sheetnames == [
+            "Ranking",
+            "Параметры",
+            "Статистика P",
+            "Статистика Lev",
+            "Корни",
+            "Статистика по топонимам",
+        ]
+        params = workbook["Параметры"]
+        values = [row[0].value for row in params.iter_rows(min_row=2)]
+        assert "База статистики" in values
+    finally:
+        dialog.close()
+
+
+def test_batch_export_writes_statistics_sheets(app, tmp_path, monkeypatch):
+    from openpyxl import load_workbook
+
+    dialog = BatchSearcherDialog()
+    try:
+        dialog.toponyms = ["молоко"]
+        dialog.all_results = [
+            {
+                "toponym": "молоко",
+                "toponym_transformed": "молоко",
+                "results": [
+                    {
+                        "word": "молоток",
+                        "transformed": "молоток",
+                        "ro": 0.9,
+                        "lcs2": 0.85,
+                        "lev": 0.8,
+                        "rating": 2.55,
+                        "length_ratio": 1.0,
+                        "common_chars": 6,
+                    }
+                ],
+                "timestamp": "2026-12-13 12:00:00",
+                "transform_type": 0,
+            }
+        ]
+        dialog.all_statistics = StatisticsAccumulator()
+        dialog.all_statistics.add_pair("молоко", "молоток", "молоко", "молоток", 2.55)
+        dialog.all_statistics.add_pair("молоко", "молоко", "молоко", "молоко", 3.0)
+        dialog.elapsed_time = 1.0
+
+        target = tmp_path / "batch.xlsx"
+        monkeypatch.setattr(
+            QtWidgets.QFileDialog,
+            "getSaveFileName",
+            staticmethod(lambda *args, **kwargs: (str(target), "Excel Files (*.xlsx)")),
+        )
+        monkeypatch.setattr(QtWidgets.QMessageBox, "information", staticmethod(lambda *args, **kwargs: None))
+        dialog.export_all_results()
+
+        workbook = load_workbook(target)
+        assert "Статистика P" in workbook.sheetnames
+        assert "Статистика по топонимам" in workbook.sheetnames
+        params = workbook["Параметры"]
+        values = [row[0].value for row in params.iter_rows(min_row=2)]
+        assert "База статистики" in values
+    finally:
+        dialog.close()

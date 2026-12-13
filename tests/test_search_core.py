@@ -122,6 +122,26 @@ def test_multimetric_analysis_progress_and_cancel():
     assert cancelled == []
 
 
+def test_multimetric_analysis_observes_pairs_before_filters_and_top_n():
+    seen = []
+    candidates = [_scored("молоток", 0.9), _scored("молоко", 0.95), _scored("город", 0.1)]
+
+    results = multimetric_analysis(
+        "молоко",
+        candidates,
+        top_n=1,
+        use_rating_filter=True,
+        rating_threshold=2.0,
+        pair_observer=lambda *pair: seen.append(pair),
+    )
+
+    assert len(results) == 1
+    assert [pair[1] for pair in seen] == ["молоток", "молоко", "город"]
+    assert seen[0][0] == "молоко"
+    assert seen[0][2] == "молоко"
+    assert seen[0][4] == pytest.approx(compute_lev("молоко", "молоток") + compute_lcs2("молоко", "молоток") + 0.9)
+
+
 def test_exclude_similar_candidates_drops_near_duplicates():
     candidates = [
         _scored("молоко", 0.9, "молоко"),

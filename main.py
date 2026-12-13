@@ -42,9 +42,11 @@ from constants import Metric, TransformModel, is_similarity_metric
 from dolgopolsky import (
     compute_ranking_sum,
     compute_similarity_metrics,
+    levenshtein_distance,
 )
 from dolgopolsky import transform as dolgopolsky_transform
 from io_utils import (
+    build_statistics_dataframes,
     export_d3_report_to_word,
     export_matrix_report_to_word,
     read_word_list_file,
@@ -62,6 +64,7 @@ from matrix_analysis import (
     sort_matrices,
 )
 from profiles import alphabet_for_transform
+from statistics_core import StatisticsAccumulator
 from ui_icons import (
     PRIMARY_COLOR,
     calculator_icon,
@@ -445,6 +448,7 @@ class ToponymDialog(QDialog):
         ]
 
         self.last_results = None
+        self.last_statistics = None
         self._last_verif_results = None
 
     def _remember_model(self, index):
@@ -472,13 +476,26 @@ class ToponymDialog(QDialog):
             return
 
         model_index = self.model_combo.currentIndex()
+        profile = self.profile_controller.resolved
+        toponym_transformed = dolgopolsky_transform(top, model_index, profile)
+        statistics = StatisticsAccumulator()
         rows = []
         for cand in candidates:
             total_sum, ro, lcs2, lev = self._compute_sum_for_candidate(top, cand, model_index)
             rows.append({"candidate": cand, "SUM": total_sum, "RO": ro, "LCS2": lcs2, "LEV": lev})
+            cand_transformed = dolgopolsky_transform(cand, model_index, profile)
+            statistics.add_pair(
+                top,
+                cand,
+                toponym_transformed,
+                cand_transformed,
+                total_sum,
+                lev_distance_transformed=levenshtein_distance(toponym_transformed, cand_transformed),
+            )
 
         results_sorted = sorted(rows, key=lambda x: (x["SUM"], x["RO"]), reverse=True)
         self.last_results = results_sorted
+        self.last_statistics = statistics
         self.export_button.setEnabled(len(results_sorted) > 0)
 
         out_lines = [
@@ -493,6 +510,13 @@ class ToponymDialog(QDialog):
             out_lines.append(
                 f"{i:2d}. {r['candidate']:<28} {r['RO']:6.3f} {r['LCS2']:6.3f} {r['LEV']:6.3f} {r['SUM']:7.3f}"
             )
+        out_lines.append("")
+        out_lines.append(
+            "Количественная статистика: "
+            f"пар {statistics.total_pairs}, "
+            f"P = 3.0: {statistics.full_matches}, "
+            f"корни ≥3: {statistics.root_counts.get(3, 0)}"
+        )
         self.result_area.setText("\n".join(out_lines))
 
     def export_results(self):
@@ -511,7 +535,38 @@ class ToponymDialog(QDialog):
         remember_file("toponym_export", file_path)
         try:
             df = pd.DataFrame(self.last_results)
-            df.to_excel(file_path, sheet_name="Ranking", index=False)
+            params_df = pd.DataFrame(
+                {
+                    "Параметр": [
+                        "Топоним",
+                        "Модель",
+                        "Профили классов",
+                        "Кандидатов",
+                        "Рейтинг P",
+                    ],
+                    "Значение": [
+                        self.toponym_input.text().strip(),
+                        self.model_combo.currentText(),
+                        self.profile_controller.summary,
+                        len(self.last_results),
+                        "P = RO + LCS2 + LEV, максимум 3.0 (LEV как в калькуляторе)",
+                    ],
+                }
+            )
+            if self.last_statistics is not None:
+                parameters = pd.DataFrame(self.last_statistics.parameters_rows())
+                parameters.loc[parameters["Параметр"] == "База статистики", "Значение"] = (
+                    "Все введённые кандидаты (фильтры не применяются)"
+                )
+                params_df = pd.concat([params_df, parameters], ignore_index=True)
+
+            with pd.ExcelWriter(file_path) as writer:
+                df.to_excel(writer, sheet_name="Ranking", index=False)
+                params_df.to_excel(writer, sheet_name="Параметры", index=False)
+                if self.last_statistics is not None:
+                    for sheet_name, frame in build_statistics_dataframes(self.last_statistics).items():
+                        frame.to_excel(writer, sheet_name=sheet_name, index=False)
+
             self.result_area.append(f"\nРанжирование сохранено в {file_path}")
             self.export_button.setEnabled(False)
         except Exception as e:
