@@ -1,8 +1,12 @@
 """Quantitative statistics over toponym/candidate search pairs.
 
 The module is deliberately Qt-free and pandas-free: it accumulates counters for
-rating thresholds, edit distances and conditional root matches, then returns
-plain dictionaries. ``io_utils`` turns those rows into Excel sheets.
+rating thresholds, Levenshtein distances and conditional root matches, then
+returns plain dictionaries. ``io_utils`` turns those rows into Excel sheets.
+
+Distances are the classic Levenshtein ones used by the search itself (adjacent
+transpositions count as two edits), so the report matches the ``LEV`` values
+shown in the UI.
 
 Pairs are expected to be the ones that already passed the RO filter, before
 top-N truncation, "exclude similar" and rating filtering, so the counts describe
@@ -43,43 +47,6 @@ RATING_MAX = 3.0
 _FULL_MATCH_TOLERANCE = 1e-9
 
 
-def damerau_levenshtein_distance(first: str, second: str) -> int:
-    """Return the optimal-string-alignment Damerau-Levenshtein distance.
-
-    Adjacent transpositions count as one edit, which matches the wording
-    "изменена или переставлена одна буква". Unlike a full Damerau-Levenshtein
-    implementation, a substring is not edited twice, which is fine for word
-    comparison and guarantees reproducible counts.
-    """
-
-    first = (first or "").lower()
-    second = (second or "").lower()
-    if first == second:
-        return 0
-    len_first = len(first)
-    len_second = len(second)
-    if len_first == 0:
-        return len_second
-    if len_second == 0:
-        return len_first
-
-    previous_previous = list(range(len_second + 1))
-    previous = list(range(len_second + 1))
-    for i in range(1, len_first + 1):
-        current = [i] + [0] * len_second
-        for j in range(1, len_second + 1):
-            cost = 0 if first[i - 1] == second[j - 1] else 1
-            current[j] = min(
-                previous[j] + 1,
-                current[j - 1] + 1,
-                previous[j - 1] + cost,
-            )
-            if i > 1 and j > 1 and first[i - 1] == second[j - 2] and first[i - 2] == second[j - 1]:
-                current[j] = min(current[j], previous_previous[j - 2] + 1)
-        previous_previous, previous = previous, current
-    return previous[len_second]
-
-
 def common_prefix_length(first: str, second: str) -> int:
     """Return the number of identical leading characters."""
 
@@ -116,8 +83,8 @@ class _ToponymStats:
     best_candidate: str = ""
     full_matches: int = 0
     rating_counts: dict[float, int] = field(default_factory=dict)
-    min_dl_raw: int | None = None
-    min_dl_transformed: int | None = None
+    min_lev_raw: int | None = None
+    min_lev_transformed: int | None = None
     root_hits: int = 0
 
 
@@ -147,12 +114,12 @@ class StatisticsAccumulator:
         self.rating_counts: dict[float, int] = dict.fromkeys(self._strict_thresholds, 0)
         self.rating_toponyms: dict[float, set[str]] = {threshold: set() for threshold in self._strict_thresholds}
 
-        distance_keys = ("dl_raw", "dl_transformed", "lev_raw", "lev_transformed")
+        distance_keys = ("lev_raw", "lev_transformed")
         self.distance_counts: dict[str, dict[int, int]] = {
             key: dict.fromkeys(range(self.max_distance_bucket + 1), 0) for key in distance_keys
         }
         self.distance_examples: dict[str, dict[int, list[str]]] = {
-            key: {bucket: [] for bucket in range(self.max_distance_bucket + 1)} for key in ("dl_raw", "dl_transformed")
+            key: {bucket: [] for bucket in range(self.max_distance_bucket + 1)} for key in distance_keys
         }
 
         self.root_counts: dict[int, int] = dict.fromkeys(self.prefix_lengths, 0)
@@ -204,8 +171,6 @@ class StatisticsAccumulator:
                 self.rating_counts[threshold] += 1
                 self.rating_toponyms[threshold].add(toponym)
 
-        dl_raw = damerau_levenshtein_distance(toponym, candidate)
-        dl_transformed = damerau_levenshtein_distance(transformed_toponym, transformed_candidate)
         lev_raw = (
             lev_distance_raw
             if lev_distance_raw is not None
@@ -218,16 +183,12 @@ class StatisticsAccumulator:
         )
 
         distances = {
-            "dl_raw": dl_raw,
-            "dl_transformed": dl_transformed,
             "lev_raw": lev_raw,
             "lev_transformed": lev_transformed,
         }
         for key, distance in distances.items():
             bucket = _distance_bucket(int(distance), self.max_distance_bucket)
             self.distance_counts[key][bucket] += 1
-        for key in ("dl_raw", "dl_transformed"):
-            bucket = _distance_bucket(distances[key], self.max_distance_bucket)
             _append_example(self.distance_examples[key][bucket], example)
 
         prefix = common_prefix_length(transformed_toponym, transformed_candidate)
@@ -257,9 +218,9 @@ class StatisticsAccumulator:
         for threshold in stats.rating_counts:
             if rating > threshold:
                 stats.rating_counts[threshold] += 1
-        stats.min_dl_raw = dl_raw if stats.min_dl_raw is None else min(stats.min_dl_raw, dl_raw)
-        stats.min_dl_transformed = (
-            dl_transformed if stats.min_dl_transformed is None else min(stats.min_dl_transformed, dl_transformed)
+        stats.min_lev_raw = lev_raw if stats.min_lev_raw is None else min(stats.min_lev_raw, lev_raw)
+        stats.min_lev_transformed = (
+            lev_transformed if stats.min_lev_transformed is None else min(stats.min_lev_transformed, lev_transformed)
         )
         if self.prefix_lengths and prefix >= self.prefix_lengths[0]:
             stats.root_hits += 1
@@ -319,15 +280,15 @@ class StatisticsAccumulator:
             for threshold, count in source.rating_counts.items():
                 if threshold in target.rating_counts:
                     target.rating_counts[threshold] += count
-            if source.min_dl_raw is not None:
-                target.min_dl_raw = (
-                    source.min_dl_raw if target.min_dl_raw is None else min(target.min_dl_raw, source.min_dl_raw)
+            if source.min_lev_raw is not None:
+                target.min_lev_raw = (
+                    source.min_lev_raw if target.min_lev_raw is None else min(target.min_lev_raw, source.min_lev_raw)
                 )
-            if source.min_dl_transformed is not None:
-                target.min_dl_transformed = (
-                    source.min_dl_transformed
-                    if target.min_dl_transformed is None
-                    else min(target.min_dl_transformed, source.min_dl_transformed)
+            if source.min_lev_transformed is not None:
+                target.min_lev_transformed = (
+                    source.min_lev_transformed
+                    if target.min_lev_transformed is None
+                    else min(target.min_lev_transformed, source.min_lev_transformed)
                 )
             target.root_hits += source.root_hits
 
@@ -365,30 +326,28 @@ class StatisticsAccumulator:
         return rows
 
     def levenshtein_rows(self) -> list[dict[str, Any]]:
-        """Return exact distance buckets for Damerau and classic Levenshtein."""
+        """Return exact classic Levenshtein distance buckets."""
 
         rows: list[dict[str, Any]] = []
         for bucket in range(self.max_distance_bucket + 1):
             if bucket == 0:
                 label = "0 — полное совпадение"
             elif bucket == 1:
-                label = "1 — изменена или переставлена 1 буква"
+                label = "1 — изменена 1 буква"
             elif bucket == self.max_distance_bucket:
                 label = f"≥ {bucket}"
             else:
                 label = str(bucket)
-            dl_raw = self.distance_counts["dl_raw"][bucket]
-            dl_transformed = self.distance_counts["dl_transformed"][bucket]
+            raw = self.distance_counts["lev_raw"][bucket]
+            transformed = self.distance_counts["lev_transformed"][bucket]
             rows.append(
                 {
                     "Расстояние": label,
-                    "DL исходные": dl_raw,
-                    "Доля DL исходные": dl_raw / self.share_denominator,
-                    "DL преобразованные": dl_transformed,
-                    "Доля DL преобразованные": dl_transformed / self.share_denominator,
-                    "Классический исходные": self.distance_counts["lev_raw"][bucket],
-                    "Классический преобразованные": self.distance_counts["lev_transformed"][bucket],
-                    "Примеры": "; ".join(self.distance_examples["dl_raw"][bucket]),
+                    "Исходные": raw,
+                    "Доля исходные": raw / self.share_denominator,
+                    "Преобразованные": transformed,
+                    "Доля преобразованные": transformed / self.share_denominator,
+                    "Примеры": "; ".join(self.distance_examples["lev_raw"][bucket]),
                 }
             )
         return rows
@@ -436,8 +395,8 @@ class StatisticsAccumulator:
             }
             for threshold in self._strict_thresholds:
                 row[f"P > {threshold:.1f}"] = stats.rating_counts.get(threshold, 0)
-            row["Мин. DL исходные"] = stats.min_dl_raw
-            row["Мин. DL преобразованные"] = stats.min_dl_transformed
+            row["Мин. Lev исходные"] = stats.min_lev_raw
+            row["Мин. Lev преобразованные"] = stats.min_lev_transformed
             row[f"Корни ≥{root_length}"] = stats.root_hits
             rows.append(row)
         return rows
@@ -484,9 +443,9 @@ class StatisticsAccumulator:
             {
                 "Параметр": "Расстояния",
                 "Значение": (
-                    "DL — Damerau–Levenshtein (перестановка соседних букв = 1), "
-                    f"классический Левенштейн — без перестановок; бакет ≥{self.max_distance_bucket} "
-                    "объединяет более длинные расстояния"
+                    "Классическое расстояние Левенштейна без перестановок: "
+                    "перестановка соседних букв оценивается как 2 правки; "
+                    f"бакет ≥{self.max_distance_bucket} объединяет более длинные расстояния"
                 ),
             },
             {
@@ -507,5 +466,4 @@ __all__ = [
     "RATING_MAX",
     "StatisticsAccumulator",
     "common_prefix_length",
-    "damerau_levenshtein_distance",
 ]

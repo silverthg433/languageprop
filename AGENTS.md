@@ -40,7 +40,7 @@ All data I/O is through file pickers; there is no headless entrypoint. For quick
 - `avgsum_verification.py` — pure AvgSUM verification run (`compute_avg_sum`, `run_avgsum_verification`). No Qt/pandas imports; the GUI passes a distorting callable and renders progress.
 - `io_utils.py` — Qt-free loading (`read_word_list_file`, `read_dictionary_file`, `read_toponym_list_file`) and Excel/Word export helpers. The GUI only selects paths and drives progress dialogs.
 - `search_core.py` — pure three-layer batch search (letter filter → Ratcliff threshold → multi-metric ranking). No Qt imports. `multimetric_analysis(pair_observer=...)` reports every scored pair before filtering and top-N truncation.
-- `statistics_core.py` — Qt-free, pandas-free quantitative statistics: cumulative `P` thresholds, Damerau/classic Levenshtein distance buckets, conditional root matches by common prefix, per-toponym counters. `io_utils.build_statistics_dataframes` turns it into Excel sheets.
+- `statistics_core.py` — Qt-free, pandas-free quantitative statistics: cumulative `P` thresholds, classic Levenshtein distance buckets (transpositions count as two edits), conditional root matches by common prefix, per-toponym counters. `io_utils.build_statistics_dataframes` turns it into Excel sheets.
 - `matrix_analysis.py` — NumPy-only matrix construction, sorting, statistics, dictionary extraction, and D3 metrics. GUI-agnostic and unit-tested.
 - `ui_icons.py` — small flat icons drawn with `QPainter` (no image assets); shared by the main window and dialogs.
 - `ui_state.py` — `QSettings`-backed persistence for window geometry, splitter state, last directories, recent files, and saved search parameters.
