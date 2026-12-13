@@ -40,7 +40,6 @@ from app_info import APP_DESCRIPTION, APP_ID, APP_NAME, APP_ORGANIZATION, APP_VE
 from avgsum_verification import run_avgsum_verification
 from constants import Metric, TransformModel, is_similarity_metric
 from dolgopolsky import (
-    RUSSIAN_ALPHABET,
     compute_ranking_sum,
     compute_similarity_metrics,
 )
@@ -62,6 +61,7 @@ from matrix_analysis import (
     compute_matrix_statistics,
     sort_matrices,
 )
+from profiles import alphabet_for_transform
 from ui_icons import (
     PRIMARY_COLOR,
     calculator_icon,
@@ -71,6 +71,7 @@ from ui_icons import (
     save_icon,
     search_icon,
 )
+from ui_profiles import ProfileController, ProfileSelector
 from ui_state import (
     add_recent_file,
     get_int,
@@ -342,6 +343,8 @@ class ToponymDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.parent = parent
+        parent_controller = getattr(parent, "profile_controller", None)
+        self.profile_controller = parent_controller if parent_controller is not None else ProfileController(parent=self)
         self.setWindowTitle("Калькулятор лингвиста")
         self.resize(920, 700)
         self.setMinimumSize(760, 560)
@@ -379,6 +382,10 @@ class ToponymDialog(QDialog):
         self.model_combo.setCurrentIndex(get_int("params/toponym_model", 0))
         self.model_combo.currentIndexChanged.connect(self._remember_model)
         grid.addWidget(self.model_combo, 2, 1)
+
+        grid.addWidget(QLabel("Профили классов:"), 3, 0)
+        self.profile_selector = ProfileSelector(self.profile_controller)
+        grid.addWidget(self.profile_selector, 3, 1)
 
         layout.addLayout(grid)
 
@@ -448,7 +455,7 @@ class ToponymDialog(QDialog):
         super().closeEvent(event)
 
     def _compute_sum_for_candidate(self, top, cand, model_index):
-        return compute_ranking_sum(top, cand, model_index)
+        return compute_ranking_sum(top, cand, model_index, self.profile_controller.resolved)
 
     def compute_ranking(self):
         top = self.toponym_input.text().strip()
@@ -477,6 +484,7 @@ class ToponymDialog(QDialog):
         out_lines = [
             f"Топоним: {top}",
             f"Модель: D{model_index}",
+            f"Профили: {self.profile_controller.summary}",
             "",
             f"{'#':>2} {'Кандидат':<30}  {'RO':>6} {'LCS2':>6} {'LEV':>6} {'SUM':>7}",
             "-" * 80,
@@ -551,6 +559,7 @@ class ToponymDialog(QDialog):
             model_index,
             distorter,
             progress_callback=on_progress if progress else None,
+            profile=self.profile_controller.resolved,
         )
 
         if progress:
@@ -571,6 +580,7 @@ class ToponymDialog(QDialog):
 
         out_lines = [
             f"BaseAvgSUM (среднее SUM по исходному списку) = {base_avg_sum:.6f}",
+            f"Профили: {self.profile_controller.summary}",
             "Сводка (Noise / Level / AvgSUM_noisy / Delta / RelDrop):",
         ]
         for _, r in df_summary.iterrows():
@@ -774,7 +784,7 @@ class WordProcessingApp(QWidget):
         self.transform_type = TransformModel.RAW
         self.metric_type = Metric.RATCLIFF
         self.d3_metrics = {}
-        self.russian_alphabet = RUSSIAN_ALPHABET
+        self.profile_controller = ProfileController()
         self.initUI()
 
     def initUI(self):
@@ -856,6 +866,10 @@ class WordProcessingApp(QWidget):
         )
         self.metric_combo.currentIndexChanged.connect(self.update_metric_type)
         model_group.addWidget(self.metric_combo, 0, 3)
+
+        model_group.addWidget(QLabel("Профили классов:"), 1, 0)
+        self.profile_selector = ProfileSelector(self.profile_controller)
+        model_group.addWidget(self.profile_selector, 1, 1, 1, 3)
         model_group.setColumnStretch(4, 1)
         model_box.setLayout(model_group)
         main_layout.addWidget(model_box)
@@ -1005,6 +1019,10 @@ class WordProcessingApp(QWidget):
         self.batch_action = QAction("Пакетный поиск", self)
         self.batch_action.triggered.connect(self.open_batch_searcher_dialog)
         tools_menu.addAction(self.batch_action)
+
+        self.profiles_action = QAction("Профили классов…", self)
+        self.profiles_action.triggered.connect(self.open_profile_manager)
+        tools_menu.addAction(self.profiles_action)
         tools_menu.addSeparator()
 
         self.process_action = QAction("Обработать слова", self)
@@ -1081,6 +1099,9 @@ class WordProcessingApp(QWidget):
 
     def open_batch_searcher_dialog(self):
         BatchSearcherDialog(self).exec_()
+
+    def open_profile_manager(self):
+        self.profile_selector.open_manager()
 
     def create_progress_dialog(self, title, label_text):
         progress = QProgressDialog(label_text, None, 0, 100, self)
@@ -1195,7 +1216,7 @@ class WordProcessingApp(QWidget):
         progress.setLabelText("Вычисление матрицы сходства/расстояний...")
 
         self.last_matrix, self.extra_matrix = build_similarity_matrices(
-            transformed_set1, transformed_set2, self.metric_type, self.russian_alphabet
+            transformed_set1, transformed_set2, self.metric_type, self.active_alphabet()
         )
         progress.setValue(50)
         progress.setLabelText("Сортировка матрицы и построение словаря...")
@@ -1254,16 +1275,21 @@ class WordProcessingApp(QWidget):
         self.dict_graph_button.setEnabled(not is_d3)
         self.export_complex_dict_button.setEnabled(not is_d3)
 
+    def active_alphabet(self):
+        """Return the alphabet matching the active profile and transform model."""
+
+        return list(alphabet_for_transform(self.profile_controller.resolved, self.transform_type))
+
     def create_similarity_matrix(self, list1, list2):
-        coeff_matrix, extra_matrix = build_similarity_matrices(list1, list2, self.metric_type, self.russian_alphabet)
+        coeff_matrix, extra_matrix = build_similarity_matrices(list1, list2, self.metric_type, self.active_alphabet())
         self.extra_matrix = extra_matrix
         return coeff_matrix
 
     def compute_similarity_metrics(self, word1, word2):
-        return compute_similarity_metrics(word1, word2, self.metric_type, self.russian_alphabet)
+        return compute_similarity_metrics(word1, word2, self.metric_type, self.active_alphabet())
 
     def dolgopolsky_transform(self, word, transform_type):
-        return dolgopolsky_transform(word, transform_type)
+        return dolgopolsky_transform(word, transform_type, self.profile_controller.resolved)
 
     def export_to_excel(self):
         if self.transform_type == TransformModel.FIRST_TWO_CONSONANTS:
@@ -1360,7 +1386,14 @@ class WordProcessingApp(QWidget):
 
         progress = self.create_progress_dialog("Экспорт в Word", "Экспорт в Word...")
         stats = compute_matrix_statistics(self.last_matrix, self.sorted_matrix, is_similarity_metric(self.metric_type))
-        export_matrix_report_to_word(file_path, self.metric_combo.currentText(), self.last_matrix, stats)
+        export_matrix_report_to_word(
+            file_path,
+            self.metric_combo.currentText(),
+            self.last_matrix,
+            stats,
+            model_name=self.model_descriptions[self.transform_type],
+            profile_name=self.profile_controller.summary,
+        )
         progress.setValue(100)
         progress.close()
 
@@ -1442,8 +1475,9 @@ class WordProcessingApp(QWidget):
             self.metric_type,
             self.model_descriptions[self.transform_type],
             self.metric_combo.currentText(),
-            self.russian_alphabet,
+            self.active_alphabet(),
             top_n=10,
+            profile_name=self.profile_controller.summary,
         )
 
         progress.setValue(100)

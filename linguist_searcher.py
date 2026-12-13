@@ -41,6 +41,7 @@ from search_core import (
     ro_filter,
 )
 from ui_icons import PRIMARY_COLOR, chart_icon, folder_icon, play_icon, save_icon
+from ui_profiles import ProfileController, ProfileSelector
 from ui_state import (
     get_bool,
     get_float,
@@ -90,6 +91,7 @@ class SearchWorker(QThread):
                 ro_threshold=self.params.get("ro_threshold", 0.7),
                 max_candidates=self.params.get("max_layer2_candidates", 10000000),
                 transform_type=self.params.get("transform_type", 0),
+                profile=self.params.get("profile"),
             )
             self.progress.emit(60)
 
@@ -106,6 +108,7 @@ class SearchWorker(QThread):
                 rating_threshold=self.params.get("rating_threshold", 2.0),
                 progress_callback=lambda i, total: self.progress.emit(60 + int(30 * i / total)),
                 should_cancel=lambda: self.cancelled,
+                profile=self.params.get("profile"),
             )
             self.progress.emit(90)
 
@@ -133,6 +136,8 @@ class BatchSearcherDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.parent = parent
+        parent_controller = getattr(parent, "profile_controller", None)
+        self.profile_controller = parent_controller if parent_controller is not None else ProfileController(parent=self)
         self.dictionary = []
         self.translations = {}
         self.toponyms = []
@@ -278,6 +283,10 @@ class BatchSearcherDialog(QDialog):
         self.rating_threshold.setSingleStep(0.1)
         self.rating_threshold.setValue(2.0)
         params_layout.addWidget(self.rating_threshold, 4, 1)
+
+        params_layout.addWidget(QLabel("Профили классов:"), 5, 0)
+        self.profile_selector = ProfileSelector(self.profile_controller)
+        params_layout.addWidget(self.profile_selector, 5, 1, 1, 3)
 
         params_group.setLayout(params_layout)
         layout.addWidget(params_group)
@@ -666,6 +675,7 @@ class BatchSearcherDialog(QDialog):
             "exclude_similar": self.exclude_similar_check.isChecked(),
             "use_rating_filter": self.use_rating_filter_check.isChecked(),
             "rating_threshold": self.rating_threshold.value(),
+            "profile": self.profile_controller.resolved,
         }
 
         worker = SearchWorker(current_toponym, self.dictionary, params)
@@ -688,7 +698,7 @@ class BatchSearcherDialog(QDialog):
     def on_single_search_finished(self, results):
         current_toponym = self.toponyms[self.current_search_index]
         transform_type = self.model_combo.currentIndex()
-        toponym_transformed = dolgopolsky_transform(current_toponym, transform_type)
+        toponym_transformed = dolgopolsky_transform(current_toponym, transform_type, self.profile_controller.resolved)
 
         self.all_results.append(
             {
@@ -876,6 +886,7 @@ class BatchSearcherDialog(QDialog):
                         "Исключать похожие",
                         "Фильтр по рейтингу",
                         "Порог рейтинга",
+                        "Профили классов",
                     ],
                     "Значение": [
                         self.ro_threshold.value(),
@@ -886,6 +897,7 @@ class BatchSearcherDialog(QDialog):
                         "Да" if self.exclude_similar_check.isChecked() else "Нет",
                         "Да" if self.use_rating_filter_check.isChecked() else "Нет",
                         self.rating_threshold.value() if self.use_rating_filter_check.isChecked() else "Не применялся",
+                        self.profile_controller.summary,
                     ],
                 }
             )

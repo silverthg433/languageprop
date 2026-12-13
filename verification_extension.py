@@ -75,15 +75,42 @@ class VerificationSuite:
             pm[k.upper()] = [x.upper() for x in pm[k]]
         return pm
 
+    def _noise_alphabet(self) -> list[str]:
+        """Return source letters of the active profile, not transform tokens."""
+
+        controller = getattr(self.app, "profile_controller", None)
+        resolved = getattr(controller, "resolved", None)
+        chars = [ch for ch in getattr(resolved, "input_characters", ()) if ch]
+        if chars:
+            return chars
+        getter = getattr(self.app, "active_alphabet", None)
+        if callable(getter):
+            with contextlib.suppress(Exception):
+                fallback = [ch for ch in getter() if ch]
+                if fallback:
+                    return fallback
+        return self.russian_alphabet
+
+    def _noise_vowels(self) -> set[str]:
+        """Return vowel characters from the active profile, with a Russian fallback."""
+
+        controller = getattr(self.app, "profile_controller", None)
+        resolved = getattr(controller, "resolved", None)
+        vowels = getattr(resolved, "vowels", None)
+        if vowels:
+            return {ch for vowel in vowels for ch in (vowel.lower(), vowel.upper())}
+        return set("аеёиоуыэюяАЕЁИОУЫЭЮЯ")
+
     def _distort_word(self, word: str, noise_type: str, level_percent: int, rng: Any = None) -> str:
         if not word:
             return word
         lvl = max(0, min(100, int(level_percent)))
         letters = list(word)
         rng = rng or random
+        alphabet = self._noise_alphabet()
 
         def rand_char() -> str:
-            return rng.choice(self.russian_alphabet)
+            return rng.choice(alphabet)
 
         if noise_type == NoiseType.SUBSTITUTE:
             for i in range(len(letters)):
@@ -113,7 +140,7 @@ class VerificationSuite:
                     i += 1
 
         elif noise_type == NoiseType.VOWEL_DROP:
-            vowels = set("аеёиоуыэюяАЕЁИОУЫЭЮЯ")
+            vowels = self._noise_vowels()
             letters = [ch for ch in letters if (ch not in vowels) or rng.randint(0, 99) >= lvl]
             if not letters:
                 letters = [word[0]]

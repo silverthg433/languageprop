@@ -26,9 +26,9 @@ All data I/O is through file pickers; there is no headless entrypoint. For quick
 
 ## Testing and verification
 
-- `pytest` covers the pure modules (`dolgopolsky.py`, `matrix_analysis.py`, `io_utils.py`, `search_core.py`, `avgsum_verification.py`, `constants.py`), the verification RNG/noise helpers, `ui_state` persistence helpers, and offscreen GUI smoke tests (`tests/test_gui_smoke.py`) that build the windows and dialogs with `QT_QPA_PLATFORM=offscreen`.
+- `pytest` covers the pure modules (`dolgopolsky.py`, `profiles.py`, `matrix_analysis.py`, `io_utils.py`, `search_core.py`, `avgsum_verification.py`, `constants.py`), the verification RNG/noise helpers, `ui_state` and `ui_profiles` persistence helpers, and offscreen GUI smoke tests (`tests/test_gui_smoke.py`, `tests/test_ui_profiles.py`) that build the windows and dialogs with `QT_QPA_PLATFORM=offscreen`.
 - `ruff` uses a conservative-in-progress rule set (`B`, `C4`, `E4`, `E7`, `E9`, `F`, `I`, `SIM`, `UP`) configured in `pyproject.toml`; raise it incrementally rather than reformatting the whole repo.
-- `mypy` is scoped to `avgsum_verification.py`, `constants.py`, `dolgopolsky.py`, `io_utils.py`, `matrix_analysis.py`, `search_core.py`, and `verification_extension.py` for now; expand the `files` list as modules gain annotations.
+- `mypy` is scoped to `avgsum_verification.py`, `constants.py`, `dolgopolsky.py`, `io_utils.py`, `matrix_analysis.py`, `profiles.py`, `search_core.py`, and `verification_extension.py` for now; expand the `files` list as modules gain annotations.
 - CI is `.github/workflows/ci.yml` (lint → mypy → pytest).
 - End-to-end verification is manual in the GUI: `Калькулятор лингвиста` → `▶ Верификация`, or `Пакетный поиск`.
 - A full verification run is expensive: 8 noise types × 6 levels × 5 trials over the loaded word list.
@@ -45,7 +45,9 @@ All data I/O is through file pickers; there is no headless entrypoint. For quick
 - `ui_state.py` — `QSettings`-backed persistence for window geometry, splitter state, last directories, recent files, and saved search parameters.
 - `ui_widgets.py` — `FileDropTextEdit`/`FileDropLabel` drag-and-drop targets used for loading lists and dictionaries.
 - `constants.py` — `TransformModel`, `Metric`, and `NoiseType` enums, `NOISE_TYPES`, plus `is_similarity_metric`. Use these instead of raw 0–5 indices or noise-name strings in new code.
-- `dolgopolsky.py` — pure computational core: `transform` (models D0–D3), metrics 0–5, `compute_ranking_sum`. No Qt/pandas dependencies; safe to import and test standalone.
+- `profiles.py` — pure profile core: `PhonemeProfile`/`ClassGroup`, built-in presets, `resolve_profiles` (priority merge, conflicts, overrides), JSON (de)serialisation, `alphabet_for_transform`. No Qt imports.
+- `ui_profiles.py` — `ProfileController` (QSettings-backed shared state), `ProfileSelector`, manager/editor dialogs, JSON import/export. Pass `ProfileController.resolved` into transforms and search/verification.
+- `dolgopolsky.py` — pure computational core: `transform` (models D0–D3), metrics 0–5, `compute_ranking_sum`. All accept an optional profile (`None` = built-in Russian). No Qt/pandas dependencies; safe to import and test standalone.
 - `verification_extension.py` — `VerificationSuite`: distortion/noise generation, robustness metrics, Excel/Word export. PyQt and `python-docx` imports are guarded, so core methods can run headless.
 - `linguist_searcher.py` — `BatchSearcherDialog` + `SearchWorker` (`QThread`): three-layer search (character-overlap filter → Ratcliff RO threshold → multimetric ranking).
 

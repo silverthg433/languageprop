@@ -1,10 +1,12 @@
 import random
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from constants import Metric, NoiseType, TransformModel
 from dolgopolsky import ratcliff_similarity, transform
+from profiles import BURYAT_PROFILE, alphabet_for_transform, resolve_profiles
 from verification_extension import VerificationSuite
 
 
@@ -22,6 +24,28 @@ class _FakeApp:
             [[ratcliff_similarity(word1, word2) for word2 in list2] for word1 in list1],
             dtype=float,
         )
+
+
+class _ProfileApp(_FakeApp):
+    """App stub whose active transform alphabet differs from source letters."""
+
+    transform_type = TransformModel.VOWELS_TO_H
+
+    def __init__(self):
+        self.profile_controller = SimpleNamespace(resolved=resolve_profiles([BURYAT_PROFILE]))
+
+    def active_alphabet(self):
+        return list(alphabet_for_transform(self.profile_controller.resolved, self.transform_type))
+
+
+def test_noise_uses_source_letters_of_profile_not_transform_tokens():
+    suite = VerificationSuite(app_reference=_ProfileApp())
+    resolved = suite.app.profile_controller.resolved
+
+    assert suite._noise_alphabet() == list(resolved.input_characters)
+    assert "ө" in suite._noise_alphabet()
+    assert "p" not in suite._noise_alphabet()
+    assert {"ө", "ү"} <= suite._noise_vowels()
 
 
 def test_seeded_distortions_are_reproducible():

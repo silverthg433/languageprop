@@ -11,6 +11,7 @@ import numpy as np
 
 from constants import NOISE_TYPES, NoiseType
 from dolgopolsky import compute_ranking_sum
+from profiles import PhonemeProfile, ResolvedProfile
 
 Distorter = Callable[[list[str], str, int, int], list[str]]
 ProgressCallback = Callable[[int, int, str], None]
@@ -29,10 +30,15 @@ class AvgSumResult:
     sum_per_trial: dict[str, list[dict]]
 
 
-def compute_avg_sum(top: str, candidates: Sequence[str], model_index: int) -> float:
+def compute_avg_sum(
+    top: str,
+    candidates: Sequence[str],
+    model_index: int,
+    profile: ResolvedProfile | PhonemeProfile | None = None,
+) -> float:
     """Return the mean ranking SUM of ``candidates`` against ``top``."""
 
-    sums = [compute_ranking_sum(top, cand, model_index)[0] for cand in candidates]
+    sums = [compute_ranking_sum(top, cand, model_index, profile)[0] for cand in candidates]
     return float(np.mean(sums)) if sums else 0.0
 
 
@@ -45,6 +51,7 @@ def run_avgsum_verification(
     levels: Sequence[int] | None = None,
     trials: int = DEFAULT_TRIALS,
     progress_callback: ProgressCallback | None = None,
+    profile: ResolvedProfile | PhonemeProfile | None = None,
 ) -> AvgSumResult:
     """Verify how noise degrades the average ranking SUM.
 
@@ -56,7 +63,7 @@ def run_avgsum_verification(
     noise_types = list(NOISE_TYPES) if noise_types is None else list(noise_types)
     levels = list(DEFAULT_LEVELS) if levels is None else list(levels)
 
-    base_avg_sum = compute_avg_sum(top, candidates, model_index)
+    base_avg_sum = compute_avg_sum(top, candidates, model_index, profile)
 
     summary_rows: list[dict] = []
     journal: dict[str, list[dict]] = {}
@@ -90,7 +97,7 @@ def run_avgsum_verification(
                         }
                     )
 
-                sums_in_this_list = [compute_ranking_sum(top, cand, model_index)[0] for cand in distorted]
+                sums_in_this_list = [compute_ranking_sum(top, cand, model_index, profile)[0] for cand in distorted]
                 avg_sum_list = float(np.mean(sums_in_this_list)) if sums_in_this_list else 0.0
                 avg_sums_this_level.append(avg_sum_list)
 

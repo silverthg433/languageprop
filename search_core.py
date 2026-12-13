@@ -15,16 +15,21 @@ from dolgopolsky import (
     ratcliff_similarity,
 )
 from dolgopolsky import transform as dolgopolsky_transform
+from profiles import PhonemeProfile, ResolvedProfile
 
 SearchResult = dict[str, Any]
 
 
-def transform_for_search(word: str, transform_type: int) -> str:
+def transform_for_search(
+    word: str,
+    transform_type: int,
+    profile: ResolvedProfile | PhonemeProfile | None = None,
+) -> str:
     """Apply a Dolgopolsky model and lower-case the result for comparison."""
 
     if transform_type == TransformModel.RAW:
         return word.lower()
-    return dolgopolsky_transform(word, transform_type).lower()
+    return dolgopolsky_transform(word, transform_type, profile).lower()
 
 
 def fast_filter(toponym: str, dictionary: Sequence[str], min_word_length: int = 3) -> list[str]:
@@ -47,14 +52,15 @@ def ro_filter(
     ro_threshold: float = 0.7,
     max_candidates: int = 10_000_000,
     transform_type: int = TransformModel.RAW,
+    profile: ResolvedProfile | PhonemeProfile | None = None,
 ) -> list[SearchResult]:
     """Layer 2: keep candidates whose Ratcliff similarity clears a threshold."""
 
-    toponym_transformed = transform_for_search(toponym, transform_type)
+    toponym_transformed = transform_for_search(toponym, transform_type, profile)
 
     scored_candidates: list[SearchResult] = []
     for word in candidates:
-        word_transformed = transform_for_search(word, transform_type)
+        word_transformed = transform_for_search(word, transform_type, profile)
         ro = ratcliff_similarity(toponym_transformed, word_transformed)
 
         if ro >= ro_threshold:
@@ -133,10 +139,11 @@ def multimetric_analysis(
     rating_threshold: float = 2.0,
     progress_callback: Callable[[int, int], None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
+    profile: ResolvedProfile | PhonemeProfile | None = None,
 ) -> list[SearchResult]:
     """Layer 3: score candidates by RO + LCS + LEV and return the best ones."""
 
-    toponym_transformed = transform_for_search(toponym, transform_type)
+    toponym_transformed = transform_for_search(toponym, transform_type, profile)
     total_cands = len(candidates)
 
     results: list[SearchResult] = []

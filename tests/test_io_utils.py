@@ -221,16 +221,50 @@ def test_write_complex_dictionary_excel_sheets(tmp_path):
     assert params["Значение"].tolist() == ["D1", "Ratcliff"]
 
 
+def test_write_complex_dictionary_excel_includes_profile(tmp_path):
+    path = tmp_path / "complex_profile.xlsx"
+
+    write_complex_dictionary_excel(
+        str(path),
+        words_a=["аб"],
+        words_b=["аб"],
+        transform_fn=lambda word, _transform_type: word,
+        transform_type=1,
+        primary_metric=0,
+        model_name="D1",
+        metric_name="Ratcliff",
+        top_n=1,
+        profile_name="Русский + Якутский",
+    )
+
+    params = pd.read_excel(path, sheet_name="Параметры")
+    assert params["Параметр"].tolist() == [
+        "Модель Долгопольского",
+        "Метрика сравнения",
+        "Профили классов",
+    ]
+    assert params["Значение"].tolist() == ["D1", "Ratcliff", "Русский + Якутский"]
+
+
 def test_export_matrix_report_to_word(tmp_path):
     path = tmp_path / "report.docx"
     matrix = np.array([[0.5, 1.0], [1.0, 0.25]])
     stats = compute_matrix_statistics(matrix, matrix, higher_better=True)
 
-    export_matrix_report_to_word(str(path), "Ratcliff", matrix, stats)
+    export_matrix_report_to_word(
+        str(path),
+        "Ratcliff",
+        matrix,
+        stats,
+        model_name="D1: Гласные и согласные",
+        profile_name="Русский",
+    )
 
     document = Document(path)
     text = "\n".join(paragraph.text for paragraph in document.paragraphs)
     assert "Выбранная метрика: Ratcliff" in text
+    assert "Модель преобразования: D1: Гласные и согласные" in text
+    assert "Профили классов: Русский" in text
     assert "Основная статистика" in text
     assert len(document.tables) == 4
 

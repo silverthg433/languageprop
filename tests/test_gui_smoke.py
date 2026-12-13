@@ -11,6 +11,8 @@ QtWidgets = pytest.importorskip("PyQt5.QtWidgets")
 import main  # noqa: E402
 from app_info import APP_NAME, APP_VERSION  # noqa: E402
 from linguist_searcher import BatchSearcherDialog  # noqa: E402
+from profiles import ClassGroup, PhonemeProfile  # noqa: E402
+from ui_profiles import ProfileState  # noqa: E402
 
 QApplication = QtWidgets.QApplication
 QScrollArea = QtWidgets.QScrollArea
@@ -55,6 +57,9 @@ def test_main_window_builds(app):
         assert window.words_area2.acceptDrops()
         assert app.styleSheet() == main.APP_STYLESHEET
         assert window.menu_bar is not None
+        assert window.profile_selector is not None
+        assert "Русский" in window.profile_selector.summary_label.text()
+        assert window.profiles_action.text() == "Профили классов…"
         assert window.load_a_action.shortcut().toString() == "Ctrl+O"
         assert window.load_b_action.shortcut().toString() == "Ctrl+Shift+O"
         assert window.process_action.shortcut().toString() == "F5"
@@ -71,6 +76,7 @@ def test_toponym_dialog_is_scrollable(app):
         assert dialog.findChild(QWidget, "dialogContent") is not None
         assert dialog.compute_button.isEnabled()
         assert not dialog.export_button.isEnabled()
+        assert dialog.profile_selector is not None
 
         dialog.resize(dialog.minimumSize())
         dialog.show()
@@ -91,6 +97,7 @@ def test_batch_dialog_is_scrollable(app):
         assert dialog.ro_threshold.value() == pytest.approx(0.7)
         assert dialog.dict_label.acceptDrops()
         assert dialog.toponyms_label.acceptDrops()
+        assert dialog.profile_selector is not None
 
         dialog.resize(dialog.minimumSize())
         dialog.show()
@@ -133,4 +140,30 @@ def test_loading_list_updates_recent_menu(app, tmp_path):
         assert actions[0].text() == "words.csv"
         assert actions[0].toolTip() == os.path.abspath(str(path))
     finally:
+        window.close()
+
+
+def test_active_alphabet_follows_transform_model(app):
+    window = main.WordProcessingApp()
+    try:
+        window.update_transform_type(2)
+
+        alphabet = window.active_alphabet()
+        assert "p" in alphabet
+        assert "h" not in alphabet
+        assert "а" not in alphabet
+    finally:
+        window.update_transform_type(0)
+        window.close()
+
+
+def test_main_window_transform_uses_active_profile(app):
+    window = main.WordProcessingApp()
+    custom = PhonemeProfile("Тест-окно", (ClassGroup("X", ("ц",)),), ("а",))
+    try:
+        window.profile_controller.apply(ProfileState(custom_profiles=(custom,), enabled=("Тест-окно",)))
+        assert window.dolgopolsky_transform("ца", 2) == "X"
+        assert "Тест-окно" in window.profile_selector.summary_label.text()
+    finally:
+        window.profile_controller.apply(ProfileState())
         window.close()

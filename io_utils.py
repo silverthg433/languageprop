@@ -263,6 +263,7 @@ def write_complex_dictionary_excel(
     metric_name: str,
     alphabet: Sequence[str] = RUSSIAN_ALPHABET,
     top_n: int = 10,
+    profile_name: str = "",
 ) -> str:
     """Write the multi-metric dictionary plus a parameters sheet."""
 
@@ -275,14 +276,15 @@ def write_complex_dictionary_excel(
         alphabet,
         top_n,
     )
+    param_names = ["Модель Долгопольского", "Метрика сравнения"]
+    param_values: list[Any] = [model_name, metric_name]
+    if profile_name:
+        param_names.append("Профили классов")
+        param_values.append(profile_name)
+
     with pd.ExcelWriter(file_path) as writer:
         df.to_excel(writer, sheet_name="Комплексный словарь", index=False)
-        params = pd.DataFrame(
-            {
-                "Параметр": ["Модель Долгопольского", "Метрика сравнения"],
-                "Значение": [model_name, metric_name],
-            }
-        )
+        params = pd.DataFrame({"Параметр": param_names, "Значение": param_values})
         params.to_excel(writer, sheet_name="Параметры", index=False)
     return file_path
 
@@ -310,12 +312,18 @@ def export_matrix_report_to_word(
     metric_name: str,
     matrix: np.ndarray,
     stats: MatrixStatistics,
+    model_name: str = "",
+    profile_name: str = "",
 ) -> str:
     """Write the full matrix statistics Word report."""
 
     _require_docx()
     doc = Document()
     doc.add_heading("Статистика сравнения слов", level=1)
+    if model_name:
+        doc.add_paragraph(f"Модель преобразования: {model_name}")
+    if profile_name:
+        doc.add_paragraph(f"Профили классов: {profile_name}")
     doc.add_paragraph(f"Выбранная метрика: {metric_name}")
 
     doc.add_heading("Основная статистика", level=1)

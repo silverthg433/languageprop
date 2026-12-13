@@ -5,6 +5,11 @@ from collections.abc import Sequence
 import numpy as np
 
 from constants import Metric, TransformModel
+from profiles import (
+    PhonemeProfile,
+    ResolvedProfile,
+    ensure_resolved,
+)
 
 CONSONANT_CLASSES = {
     "Р": ["П", "Б", "В", "Ф", "Ѳ"],
@@ -82,33 +87,55 @@ RUSSIAN_ALPHABET = [
 _RUSSIAN_ALPHABET_INDEX = {ch: idx for idx, ch in enumerate(RUSSIAN_ALPHABET)}
 
 
-def transform(word: str, transform_type: int) -> str:
-    """Transform a word using a Dolgopolsky model (see :class:`TransformModel`)."""
+def transform(
+    word: str,
+    transform_type: int,
+    profile: ResolvedProfile | PhonemeProfile | Sequence[PhonemeProfile] | None = None,
+) -> str:
+    """Transform a word using a Dolgopolsky model (see :class:`TransformModel`).
+
+    ``profile`` may be a resolved profile, a single profile, a sequence of
+    profiles to merge, or ``None`` for the built-in Russian profile.
+    """
 
     if not word or transform_type == TransformModel.RAW:
         return word
 
-    result = []
+    resolved = ensure_resolved(profile)
+    upper_word = word.upper()
+    result: list[str] = []
     consonant_count = 0
+    index = 0
+    max_key_len = resolved.max_key_len
 
-    for char in word:
-        up = char.upper()
-        if up in CONSONANT_CLASSES["Н"]:
-            if transform_type == TransformModel.VOWELS_TO_H:
-                result.append(OUTPUT_MAPPING["Н"])
+    while index < len(upper_word):
+        matched_token: str | None = None
+        matched_len = 0
+        for size in range(min(max_key_len, len(upper_word) - index), 0, -1):
+            sequence = upper_word[index : index + size]
+            if sequence in resolved.consonants:
+                matched_token = resolved.consonants[sequence]
+                matched_len = size
+                break
+            if sequence in resolved.vowels:
+                matched_token = resolved.vowel_token
+                matched_len = size
+                break
+
+        if matched_token is None:
+            index += 1
             continue
 
-        for cls, letters in CONSONANT_CLASSES.items():
-            if up in letters:
-                if transform_type in (TransformModel.VOWELS_TO_H, TransformModel.CONSONANTS_ONLY):
-                    result.append(OUTPUT_MAPPING[cls])
-                    consonant_count += 1
-                elif transform_type == TransformModel.FIRST_TWO_CONSONANTS:
-                    result.append(OUTPUT_MAPPING[cls])
-                    consonant_count += 1
-                    if consonant_count == 2:
-                        return "".join(result)
-                break
+        if matched_token == resolved.vowel_token:
+            if transform_type == TransformModel.VOWELS_TO_H:
+                result.append(resolved.vowel_token)
+        else:
+            result.append(matched_token)
+            consonant_count += 1
+            if transform_type == TransformModel.FIRST_TWO_CONSONANTS and consonant_count == 2:
+                return "".join(result)
+
+        index += matched_len
 
     return "".join(result)
 
@@ -314,11 +341,16 @@ def compute_similarity_metrics(
     return 0.0, 0.0
 
 
-def compute_ranking_sum(top: str, cand: str, model_index: int) -> tuple[float, float, float, float]:
+def compute_ranking_sum(
+    top: str,
+    cand: str,
+    model_index: int,
+    profile: ResolvedProfile | PhonemeProfile | Sequence[PhonemeProfile] | None = None,
+) -> tuple[float, float, float, float]:
     """Return ``(SUM, RO, LCS2, LEV)`` used by toponym ranking."""
 
-    t_top = transform(top, model_index)
-    t_cand = transform(cand, model_index)
+    t_top = transform(top, model_index, profile)
+    t_cand = transform(cand, model_index, profile)
     denom = len(t_top) + len(t_cand)
     if denom <= 0:
         denom = 1
