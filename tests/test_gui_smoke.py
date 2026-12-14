@@ -10,8 +10,9 @@ QtWidgets = pytest.importorskip("PyQt5.QtWidgets")
 
 import main  # noqa: E402
 from app_info import APP_NAME, APP_VERSION  # noqa: E402
-from linguist_searcher import BatchSearcherDialog  # noqa: E402
+from linguist_searcher import BatchSearcherDialog, SearchWorker  # noqa: E402
 from profiles import ClassGroup, PhonemeProfile  # noqa: E402
+from search_batch import PreparedDictionary  # noqa: E402
 from statistics_core import StatisticsAccumulator  # noqa: E402
 from ui_profiles import ProfileState  # noqa: E402
 
@@ -250,5 +251,66 @@ def test_batch_export_writes_statistics_sheets(app, tmp_path, monkeypatch):
         params = workbook["Параметры"]
         values = [row[0].value for row in params.iter_rows(min_row=2)]
         assert "База статистики" in values
+    finally:
+        dialog.close()
+
+
+def _batch_params(**overrides):
+    params = {
+        "ro_threshold": 0.0,
+        "min_word_length": 3,
+        "transform_type": 0,
+        "top_n": 5,
+        "max_layer2_candidates": 100,
+        "exclude_similar": False,
+        "use_rating_filter": False,
+        "rating_threshold": 2.0,
+        "collect_stats": True,
+        "profile": None,
+    }
+    params.update(overrides)
+    return params
+
+
+def test_search_worker_prepares_dictionary_and_collects_statistics(app):
+    dictionary = ["молоко", "молоток", "город"]
+
+    worker = SearchWorker("молоко", dictionary, _batch_params())
+    captured = []
+    worker.finished.connect(captured.append)
+    worker.run()
+
+    assert captured, "worker emitted no results"
+    assert captured[0][0]["word"] == "молоко"
+    assert worker.prepared is not None
+    assert worker.statistics.total_pairs == len(dictionary)
+
+
+def test_search_worker_reuses_prepared_dictionary_and_can_skip_statistics(app):
+    dictionary = ["молоко", "молоток", "город"]
+    prepared = PreparedDictionary.build(dictionary, 0)
+
+    worker = SearchWorker("молоко", dictionary, _batch_params(collect_stats=False), prepared)
+    captured = []
+    worker.finished.connect(captured.append)
+    worker.run()
+
+    assert worker.prepared is prepared
+    assert captured and captured[0][0]["word"] == "молоко"
+    assert worker.statistics.total_pairs == 0
+
+
+def test_batch_dialog_reuses_prepared_dictionary_for_same_model_and_profile(app):
+    dialog = BatchSearcherDialog()
+    try:
+        prepared = PreparedDictionary.build(["молоко"], 0)
+
+        assert dialog._cached_prepared(_batch_params()) is None
+
+        dialog._prepared_cache = (0, None, prepared)
+
+        assert dialog._cached_prepared(_batch_params()) is prepared
+        assert dialog._cached_prepared(_batch_params(transform_type=1)) is None
+        assert dialog._cached_prepared(_batch_params(profile=object())) is None
     finally:
         dialog.close()

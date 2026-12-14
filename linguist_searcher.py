@@ -38,12 +38,12 @@ from io_utils import (
     read_dictionary_file,
     read_toponym_list_file,
 )
-from search_core import (
-    exclude_similar_candidates,
-    fast_filter,
-    multimetric_analysis,
-    ro_filter,
+from search_batch import (
+    PreparedDictionary,
+    candidate_indices,
+    prepared_ro_filter,
 )
+from search_core import exclude_similar_candidates, multimetric_analysis
 from statistics_core import StatisticsAccumulator
 from ui_icons import PRIMARY_COLOR, chart_icon, folder_icon, play_icon, save_icon
 from ui_profiles import ProfileController, ProfileSelector
@@ -69,21 +69,36 @@ class SearchWorker(QThread):
     status = pyqtSignal(str)
     finished = pyqtSignal(list)
 
-    def __init__(self, toponym, dictionary, params):
+    def __init__(self, toponym, dictionary, params, prepared=None):
         super().__init__()
         self.toponym = toponym
         self.dictionary = dictionary
         self.params = params
+        self.prepared = prepared
         self.cancelled = False
         # Every scored pair is counted here, before top-N truncation.
         self.statistics = StatisticsAccumulator()
 
+    def _prepared(self):
+        """Return the prepared dictionary, building it once per batch."""
+
+        if self.prepared is None:
+            self.status.emit("Подготовка словаря...")
+            self.prepared = PreparedDictionary.build(
+                self.dictionary,
+                self.params.get("transform_type", 0),
+                self.params.get("profile"),
+            )
+        return self.prepared
+
     def run(self):
         try:
+            prepared = self._prepared()
+
             self.status.emit("Слой 1: Быстрая фильтрация...")
-            candidates_layer1 = fast_filter(
+            indices = candidate_indices(
                 self.toponym,
-                self.dictionary,
+                prepared,
                 self.params.get("min_word_length", 3),
             )
             self.progress.emit(20)
@@ -92,9 +107,10 @@ class SearchWorker(QThread):
                 return
 
             self.status.emit("Слой 2: Фильтрация по метрике RO...")
-            candidates_layer2 = ro_filter(
+            candidates_layer2 = prepared_ro_filter(
                 self.toponym,
-                candidates_layer1,
+                prepared,
+                indices,
                 ro_threshold=self.params.get("ro_threshold", 0.7),
                 max_candidates=self.params.get("max_layer2_candidates", 10000000),
                 transform_type=self.params.get("transform_type", 0),
@@ -116,7 +132,7 @@ class SearchWorker(QThread):
                 progress_callback=lambda i, total: self.progress.emit(60 + int(30 * i / total)),
                 should_cancel=lambda: self.cancelled,
                 profile=self.params.get("profile"),
-                pair_observer=self.statistics.add_pair,
+                pair_observer=self.statistics.add_pair if self.params.get("collect_stats", True) else None,
             )
             self.progress.emit(90)
 
@@ -152,6 +168,7 @@ class BatchSearcherDialog(QDialog):
         self.all_results = []
         self.all_statistics = StatisticsAccumulator()
         self.batch_workers = []
+        self._prepared_cache: tuple[int, object, PreparedDictionary] | None = None
         self.current_search_index = 0
         self.dictionary_loaded = False
         self.toponyms_loaded = False
@@ -285,6 +302,14 @@ class BatchSearcherDialog(QDialog):
         self.use_rating_filter_check = QCheckBox("Использовать фильтр")
         self.use_rating_filter_check.setChecked(False)
         params_layout.addWidget(self.use_rating_filter_check, 3, 1)
+
+        self.collect_stats_check = QCheckBox("Собирать количественную статистику")
+        self.collect_stats_check.setChecked(True)
+        self.collect_stats_check.setToolTip(
+            "Считать расстояния и совпадения по всем парам после RO-фильтра. "
+            "Отключите, чтобы ускорить очень большие прогоны (отчёт без статистики)."
+        )
+        params_layout.addWidget(self.collect_stats_check, 3, 2, 1, 2)
 
         params_layout.addWidget(QLabel("Порог рейтинга:"), 4, 0)
         self.rating_threshold = QDoubleSpinBox()
@@ -430,6 +455,7 @@ class BatchSearcherDialog(QDialog):
         self.exclude_similar_check.setChecked(get_bool("batch/exclude_similar", True))
         self.use_rating_filter_check.setChecked(get_bool("batch/use_rating_filter", False))
         self.rating_threshold.setValue(get_float("batch/rating_threshold", 2.0))
+        self.collect_stats_check.setChecked(get_bool("batch/collect_stats", True))
 
     def _save_settings(self) -> None:
         set_value("batch/quick_setup", self.quick_setup_combo.currentIndex())
@@ -441,6 +467,7 @@ class BatchSearcherDialog(QDialog):
         set_value("batch/exclude_similar", self.exclude_similar_check.isChecked())
         set_value("batch/use_rating_filter", self.use_rating_filter_check.isChecked())
         set_value("batch/rating_threshold", self.rating_threshold.value())
+        set_value("batch/collect_stats", self.collect_stats_check.isChecked())
 
     def closeEvent(self, event):
         save_geometry(self, "batch")
@@ -471,6 +498,8 @@ class BatchSearcherDialog(QDialog):
             )
 
             self.dictionary, self.translations = read_dictionary_file(file_path, has_translations)
+            # The prepared dictionary depends on the loaded words.
+            self._prepared_cache = None
 
             self.dictionary_loaded = True
             self.dict_label.setText(f"Загружено: {len(self.dictionary)} слов")
@@ -631,7 +660,8 @@ class BatchSearcherDialog(QDialog):
             return
 
         self.all_results = []
-        self.all_statistics = StatisticsAccumulator()
+        # ``None`` disables the statistics sheets when the user turns them off.
+        self.all_statistics = StatisticsAccumulator() if self.collect_stats_check.isChecked() else None
         self.batch_workers = []
         self.current_search_index = 0
 
@@ -663,6 +693,17 @@ class BatchSearcherDialog(QDialog):
 
         self.start_next_search()
 
+    def _cached_prepared(self, params):
+        """Return the prepared dictionary when it matches the active model/profile."""
+
+        cache = self._prepared_cache
+        if cache is None:
+            return None
+        transform_type, profile, prepared = cache
+        if transform_type == params.get("transform_type") and profile is params.get("profile"):
+            return prepared
+        return None
+
     def start_next_search(self):
         if self.current_search_index >= len(self.toponyms):
             self.finish_batch_search()
@@ -685,10 +726,11 @@ class BatchSearcherDialog(QDialog):
             "exclude_similar": self.exclude_similar_check.isChecked(),
             "use_rating_filter": self.use_rating_filter_check.isChecked(),
             "rating_threshold": self.rating_threshold.value(),
+            "collect_stats": self.collect_stats_check.isChecked(),
             "profile": self.profile_controller.resolved,
         }
 
-        worker = SearchWorker(current_toponym, self.dictionary, params)
+        worker = SearchWorker(current_toponym, self.dictionary, params, self._cached_prepared(params))
         worker.progress.connect(self.update_current_progress)
         worker.status.connect(self.update_current_status)
         worker.finished.connect(self.on_single_search_finished)
@@ -714,6 +756,16 @@ class BatchSearcherDialog(QDialog):
         worker_statistics = getattr(worker, "statistics", None)
         if worker_statistics is not None and self.all_statistics is not None:
             self.all_statistics.merge(worker_statistics)
+
+        # Reuse the dictionary prepared by the worker for later toponyms.
+        prepared = getattr(worker, "prepared", None)
+        worker_params = getattr(worker, "params", {}) or {}
+        if prepared is not None and self._cached_prepared(worker_params) is None:
+            self._prepared_cache = (
+                worker_params.get("transform_type", 0),
+                worker_params.get("profile"),
+                prepared,
+            )
 
         self.all_results.append(
             {
@@ -909,6 +961,7 @@ class BatchSearcherDialog(QDialog):
                         "Фильтр по рейтингу",
                         "Порог рейтинга",
                         "Профили классов",
+                        "Количественная статистика",
                     ],
                     "Значение": [
                         self.ro_threshold.value(),
@@ -920,6 +973,7 @@ class BatchSearcherDialog(QDialog):
                         "Да" if self.use_rating_filter_check.isChecked() else "Нет",
                         self.rating_threshold.value() if self.use_rating_filter_check.isChecked() else "Не применялся",
                         self.profile_controller.summary,
+                        "Да" if self.all_statistics is not None else "Нет",
                     ],
                 }
             )

@@ -1,13 +1,14 @@
 import pytest
 
 from constants import TransformModel
-from dolgopolsky import ratcliff_similarity
+from dolgopolsky import levenshtein_distance, ratcliff_similarity
 from dolgopolsky import transform as dolgopolsky_transform
 from search_core import (
     compute_lcs2,
     compute_lev,
     exclude_similar_candidates,
     fast_filter,
+    levenshtein_similarity,
     multimetric_analysis,
     ro_filter,
     transform_for_search,
@@ -140,6 +141,13 @@ def test_multimetric_analysis_observes_pairs_before_filters_and_top_n():
     assert seen[0][0] == "молоко"
     assert seen[0][2] == "молоко"
     assert seen[0][4] == pytest.approx(compute_lev("молоко", "молоток") + compute_lcs2("молоко", "молоток") + 0.9)
+    assert seen[0][5] == levenshtein_distance("молоко", "молоток")
+
+
+def test_levenshtein_similarity_returns_distance_once():
+    assert levenshtein_similarity("молоко", "молоток") == pytest.approx((1 - 2 / 7, 2))
+    assert levenshtein_similarity("", "") == (1.0, 0)
+    assert levenshtein_similarity("СЛОВО", "солво") == pytest.approx((1 - 2 / 5, 2))
 
 
 def test_exclude_similar_candidates_drops_near_duplicates():

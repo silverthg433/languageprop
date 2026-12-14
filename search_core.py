@@ -8,17 +8,29 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from constants import TransformModel
-from dolgopolsky import (
-    common_letters_count,
-    lcs_length,
-    levenshtein_distance,
-    ratcliff_similarity,
-)
+from dolgopolsky import common_letters_count, ratcliff_similarity
 from dolgopolsky import transform as dolgopolsky_transform
 from profiles import PhonemeProfile, ResolvedProfile
+from text_distance import lcs_length_fast, levenshtein_distance_fast
 
 SearchResult = dict[str, Any]
-PairObserver = Callable[[str, str, str, str, float], None]
+PairObserver = Callable[[str, str, str, str, float, int], None]
+
+
+def levenshtein_similarity(first: str, second: str) -> tuple[float, int]:
+    """Return ``(1 - d / max_len, d)`` for the classic Levenshtein distance.
+
+    The distance is returned too so callers can reuse it instead of computing
+    it twice (the batch search feeds it to the statistics observer).
+    """
+
+    first = (first or "").lower()
+    second = (second or "").lower()
+    distance = levenshtein_distance_fast(first, second)
+    max_len = max(len(first), len(second))
+    if max_len == 0:
+        return 1.0, distance
+    return 1.0 - distance / max_len, distance
 
 
 def transform_for_search(
@@ -76,7 +88,7 @@ def compute_lcs2(s1: str, s2: str) -> float:
 
     s1 = (s1 or "").lower()
     s2 = (s2 or "").lower()
-    lcs_len = lcs_length(s1, s2)
+    lcs_len = lcs_length_fast(s1, s2)
     total = len(s1) + len(s2)
     if total == 0:
         return 0.0
@@ -86,13 +98,7 @@ def compute_lcs2(s1: str, s2: str) -> float:
 def compute_lev(s1: str, s2: str) -> float:
     """Return normalized Levenshtein similarity (1.0 = identical)."""
 
-    s1 = (s1 or "").lower()
-    s2 = (s2 or "").lower()
-    dist = levenshtein_distance(s1, s2)
-    max_len = max(len(s1), len(s2))
-    if max_len == 0:
-        return 1.0
-    return 1.0 - dist / max_len
+    return levenshtein_similarity(s1, s2)[0]
 
 
 def words_similar(word1: str, word2: str, threshold: float) -> bool:
@@ -146,8 +152,9 @@ def multimetric_analysis(
     """Layer 3: score candidates by RO + LCS + LEV and return the best ones.
 
     ``pair_observer`` receives every scored pair (before the rating filter,
-    duplicate removal and top-N truncation) so callers can accumulate
-    quantitative statistics over the full candidate space.
+    duplicate removal and top-N truncation) together with its classic
+    Levenshtein distance, so callers can accumulate quantitative statistics over
+    the full candidate space without recomputing distances.
     """
 
     toponym_transformed = transform_for_search(toponym, transform_type, profile)
@@ -161,11 +168,11 @@ def multimetric_analysis(
         word_transformed = cand["transformed"]
         ro = cand["ro"]
         lcs2 = compute_lcs2(toponym_transformed, word_transformed)
-        lev = compute_lev(toponym_transformed, word_transformed)
+        lev, lev_distance = levenshtein_similarity(toponym_transformed, word_transformed)
         rating = ro + lcs2 + lev
 
         if pair_observer is not None:
-            pair_observer(toponym, cand["word"], toponym_transformed, word_transformed, rating)
+            pair_observer(toponym, cand["word"], toponym_transformed, word_transformed, rating, lev_distance)
 
         if use_rating_filter and rating < rating_threshold:
             continue
@@ -202,6 +209,7 @@ __all__ = [
     "compute_lev",
     "exclude_similar_candidates",
     "fast_filter",
+    "levenshtein_similarity",
     "multimetric_analysis",
     "ro_filter",
     "transform_for_search",

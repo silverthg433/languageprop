@@ -19,7 +19,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
-from dolgopolsky import levenshtein_distance
+from text_distance import levenshtein_distance_fast
 
 #: Rating thresholds shown in the cumulative table, highest first.
 DEFAULT_RATING_THRESHOLDS: tuple[float, ...] = (
@@ -60,9 +60,16 @@ def common_prefix_length(first: str, second: str) -> int:
     return length
 
 
-def _append_example(bucket: list[str], text: str) -> None:
+def _append_text(bucket: list[str], text: str) -> None:
     if len(bucket) < EXAMPLES_PER_BUCKET:
         bucket.append(text)
+
+
+def _append_pair_example(bucket: list[str], toponym: str, candidate: str, rating: float) -> None:
+    """Append a formatted example only when the bucket still has room."""
+
+    if len(bucket) < EXAMPLES_PER_BUCKET:
+        bucket.append(f"{toponym} — {candidate} (P={rating:.2f})")
 
 
 def _distance_bucket(distance: int, max_bucket: int) -> int:
@@ -140,31 +147,34 @@ class StatisticsAccumulator:
         transformed_toponym: str,
         transformed_candidate: str,
         rating: float,
-        lev_distance_raw: int | None = None,
         lev_distance_transformed: int | None = None,
+        lev_distance_raw: int | None = None,
     ) -> None:
         """Add one toponym/candidate pair to the counters.
 
-        ``lev_distance_raw`` and ``lev_distance_transformed`` are the classic
+        ``lev_distance_transformed`` and ``lev_distance_raw`` are the classic
         Levenshtein distances as computed by the caller's scoring code. When
-        omitted, they are derived from the transformed strings so that callers
-        that do not score with Levenshtein still produce consistent numbers.
+        omitted, they are derived from the strings so that callers that do not
+        score with Levenshtein still produce consistent numbers. The method
+        matches :data:`search_core.PairObserver`, so it can be passed as
+        ``pair_observer`` directly.
         """
 
         toponym = (toponym or "").strip()
         candidate = (candidate or "").strip()
         transformed_toponym = (transformed_toponym or "").lower()
         transformed_candidate = (transformed_candidate or "").lower()
-        example = f"{toponym} — {candidate} (P={rating:.2f})"
+        candidate_lower = candidate.lower()
+        full_match = _is_full_match(rating)
 
         self.total_pairs += 1
         self.toponyms.add(toponym)
-        self.unique_words.add(candidate.lower())
+        self.unique_words.add(candidate_lower)
 
-        if _is_full_match(rating):
+        if full_match:
             self.full_matches += 1
             self.full_toponyms.add(toponym)
-            _append_example(self.full_examples, example)
+            _append_pair_example(self.full_examples, toponym, candidate, rating)
 
         for threshold in self._strict_thresholds:
             if rating > threshold:
@@ -174,33 +184,32 @@ class StatisticsAccumulator:
         lev_raw = (
             lev_distance_raw
             if lev_distance_raw is not None
-            else levenshtein_distance(toponym.lower(), candidate.lower())
+            else levenshtein_distance_fast(toponym.lower(), candidate_lower)
         )
         lev_transformed = (
             lev_distance_transformed
             if lev_distance_transformed is not None
-            else levenshtein_distance(transformed_toponym, transformed_candidate)
+            else levenshtein_distance_fast(transformed_toponym, transformed_candidate)
         )
 
-        distances = {
-            "lev_raw": lev_raw,
-            "lev_transformed": lev_transformed,
-        }
-        for key, distance in distances.items():
-            bucket = _distance_bucket(int(distance), self.max_distance_bucket)
-            self.distance_counts[key][bucket] += 1
-            _append_example(self.distance_examples[key][bucket], example)
+        raw_bucket = _distance_bucket(int(lev_raw), self.max_distance_bucket)
+        self.distance_counts["lev_raw"][raw_bucket] += 1
+        _append_pair_example(self.distance_examples["lev_raw"][raw_bucket], toponym, candidate, rating)
+
+        transformed_bucket = _distance_bucket(int(lev_transformed), self.max_distance_bucket)
+        self.distance_counts["lev_transformed"][transformed_bucket] += 1
+        _append_pair_example(self.distance_examples["lev_transformed"][transformed_bucket], toponym, candidate, rating)
 
         prefix = common_prefix_length(transformed_toponym, transformed_candidate)
         for length in self.prefix_lengths:
             if prefix >= length:
                 self.root_counts[length] += 1
-                self.root_unique[length].add(candidate.lower())
-                _append_example(self.root_examples[length], example)
+                self.root_unique[length].add(candidate_lower)
+                _append_pair_example(self.root_examples[length], toponym, candidate, rating)
         if transformed_toponym == transformed_candidate:
             self.exact_root_count += 1
-            self.exact_root_unique.add(candidate.lower())
-            _append_example(self.exact_root_examples, example)
+            self.exact_root_unique.add(candidate_lower)
+            _append_pair_example(self.exact_root_examples, toponym, candidate, rating)
 
         stats = self.per_toponym.get(toponym)
         if stats is None:
@@ -213,7 +222,7 @@ class StatisticsAccumulator:
         if rating > stats.best_rating:
             stats.best_rating = rating
             stats.best_candidate = candidate
-        if _is_full_match(rating):
+        if full_match:
             stats.full_matches += 1
         for threshold in stats.rating_counts:
             if rating > threshold:
@@ -234,7 +243,7 @@ class StatisticsAccumulator:
         self.full_matches += other.full_matches
         self.full_toponyms |= other.full_toponyms
         for example in other.full_examples:
-            _append_example(self.full_examples, example)
+            _append_text(self.full_examples, example)
 
         for threshold, count in other.rating_counts.items():
             if threshold in self.rating_counts:
@@ -251,18 +260,18 @@ class StatisticsAccumulator:
                 continue
             for bucket, examples in example_buckets.items():
                 for example in examples:
-                    _append_example(self.distance_examples[key][bucket], example)
+                    _append_text(self.distance_examples[key][bucket], example)
 
         for length, count in other.root_counts.items():
             if length in self.root_counts:
                 self.root_counts[length] += count
                 self.root_unique[length] |= other.root_unique.get(length, set())
                 for example in other.root_examples.get(length, []):
-                    _append_example(self.root_examples[length], example)
+                    _append_text(self.root_examples[length], example)
         self.exact_root_count += other.exact_root_count
         self.exact_root_unique |= other.exact_root_unique
         for example in other.exact_root_examples:
-            _append_example(self.exact_root_examples, example)
+            _append_text(self.exact_root_examples, example)
 
         for name, source in other.per_toponym.items():
             target = self.per_toponym.get(name)
