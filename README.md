@@ -2,7 +2,7 @@
 
 Настольное приложение на PyQt5 для сравнительно-исторического анализа русских
 списков слов: преобразования Долгопольского (D0–D3), матрицы сходства/расстояний,
-ранжирование топонимов, пакетный поиск и проверка устойчивости к искажениям.
+ранжирование топонимов, пакетный поиск.
 
 ## Возможности
 
@@ -61,13 +61,3 @@ pytest
 | `dolgopolsky.py` | Чистое ядро: преобразования D0–D3 и метрики |
 | `verification_extension.py` | `VerificationSuite`: шумы, метрики устойчивости, экспорт |
 | `linguist_searcher.py` | `BatchSearcherDialog` и фоновый `SearchWorker` |
-
-## Сборка
-
-```powershell
-pip install -e ".[packaging]"
-pyinstaller --noconfirm --clean linguist_assistant.spec
-```
-
-Готовый `.exe` появится в `dist/`. CI также собирает его и выгружает артефакт
-`linguist-assistant-windows`.
