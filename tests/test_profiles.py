@@ -1,7 +1,7 @@
 import pytest
 
-from dolgopolsky import compute_ranking_sum, compute_similarity_metrics, transform
-from profiles import (
+from languageprop.core.dolgopolsky import compute_ranking_sum, compute_similarity_metrics, transform
+from languageprop.core.profiles import (
     BUILTIN_PROFILES,
     BURYAT_PROFILE,
     EVENKI_PROFILE,

@@ -1,6 +1,6 @@
 import pytest
 
-from dolgopolsky import (
+from languageprop.core.dolgopolsky import (
     RUSSIAN_ALPHABET,
     common_letters_count,
     compute_ranking_sum,

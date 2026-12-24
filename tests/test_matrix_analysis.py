@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from dolgopolsky import compute_similarity_metrics
-from matrix_analysis import (
+from languageprop.core.dolgopolsky import compute_similarity_metrics
+from languageprop.core.matrix_analysis import (
     build_dictionary,
     build_similarity_matrices,
     compute_d3_metrics,

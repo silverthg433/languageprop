@@ -2,8 +2,8 @@ import random
 
 import pytest
 
-from dolgopolsky import lcs_length, levenshtein_distance
-from text_distance import BIT_LIMIT, lcs_length_fast, levenshtein_distance_fast
+from languageprop.core.dolgopolsky import lcs_length, levenshtein_distance
+from languageprop.core.text_distance import BIT_LIMIT, lcs_length_fast, levenshtein_distance_fast
 
 ALPHABET = [chr(code) for code in range(0x430, 0x450)]
 

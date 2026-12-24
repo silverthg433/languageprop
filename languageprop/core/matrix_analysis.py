@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 
-from dolgopolsky import RUSSIAN_ALPHABET, compute_similarity_metrics
+from languageprop.core.dolgopolsky import RUSSIAN_ALPHABET, compute_similarity_metrics
 
 
 @dataclass(frozen=True)

@@ -1,6 +1,6 @@
 import pytest
 
-from constants import (
+from languageprop.constants import (
     NOISE_TYPES,
     SIMILARITY_METRICS,
     Metric,

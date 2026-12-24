@@ -11,9 +11,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from dolgopolsky import RUSSIAN_ALPHABET, compute_similarity_metrics
-from matrix_analysis import MatrixStatistics
-from statistics_core import StatisticsAccumulator
+from languageprop.core.dolgopolsky import RUSSIAN_ALPHABET, compute_similarity_metrics
+from languageprop.core.matrix_analysis import MatrixStatistics
+from languageprop.core.statistics_core import StatisticsAccumulator
 
 try:
     from docx import Document

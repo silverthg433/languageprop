@@ -4,7 +4,9 @@ import pytest
 from docx import Document
 from openpyxl import load_workbook
 
-from io_utils import (
+from languageprop.core.matrix_analysis import compute_matrix_statistics
+from languageprop.core.statistics_core import StatisticsAccumulator
+from languageprop.data.io_utils import (
     build_complex_dictionary_dataframe,
     build_d3_dataframe,
     build_dictionary_dataframe,
@@ -21,8 +23,6 @@ from io_utils import (
     write_dictionary_excel,
     write_matrix_excel,
 )
-from matrix_analysis import compute_matrix_statistics
-from statistics_core import StatisticsAccumulator
 
 
 def _write_csv(path, text, encoding):

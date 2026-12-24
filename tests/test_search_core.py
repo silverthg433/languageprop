@@ -1,9 +1,9 @@
 import pytest
 
-from constants import TransformModel
-from dolgopolsky import levenshtein_distance, ratcliff_similarity
-from dolgopolsky import transform as dolgopolsky_transform
-from search_core import (
+from languageprop.constants import TransformModel
+from languageprop.core.dolgopolsky import levenshtein_distance, ratcliff_similarity
+from languageprop.core.dolgopolsky import transform as dolgopolsky_transform
+from languageprop.core.search_core import (
     compute_lcs2,
     compute_lev,
     exclude_similar_candidates,

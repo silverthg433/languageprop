@@ -11,8 +11,8 @@ QApplication = QtWidgets.QApplication
 QSettings = QtCore.QSettings
 Qt = QtCore.Qt
 
-from profiles import BUILTIN_PROFILES, ClassGroup, PhonemeProfile  # noqa: E402
-from ui_profiles import (  # noqa: E402
+from languageprop.core.profiles import BUILTIN_PROFILES, ClassGroup, PhonemeProfile  # noqa: E402
+from languageprop.ui.ui_profiles import (  # noqa: E402
     ProfileController,
     ProfileEditorDialog,
     ProfileManagerDialog,

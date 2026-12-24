@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from constants import NOISE_TYPES, NoiseType, is_similarity_metric
+from languageprop.constants import NOISE_TYPES, NoiseType, is_similarity_metric
 
 logger = logging.getLogger(__name__)
 
@@ -555,7 +555,9 @@ class VerificationSuite:
         if self._last_results is None:
             QMessageBox.warning(None, "Нет результатов", "Сначала запустите верификацию")
             return
-        fname, _ = QFileDialog.getSaveFileName(None, "Сохранить Excel", "verification_report.xlsx", "Файлы Excel (*.xlsx)")
+        fname, _ = QFileDialog.getSaveFileName(
+            None, "Сохранить Excel", "verification_report.xlsx", "Файлы Excel (*.xlsx)"
+        )
         if not fname:
             return
         try:
@@ -571,7 +573,9 @@ class VerificationSuite:
         if Document is None:
             QMessageBox.critical(None, "Нет пакета", "Для экспорта в Word нужен python-docx")
             return
-        fname, _ = QFileDialog.getSaveFileName(None, "Сохранить Word", "verification_report.docx", "Файлы Word (*.docx)")
+        fname, _ = QFileDialog.getSaveFileName(
+            None, "Сохранить Word", "verification_report.docx", "Файлы Word (*.docx)"
+        )
         if not fname:
             return
         try:

@@ -19,7 +19,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
-from text_distance import levenshtein_distance_fast
+from languageprop.core.text_distance import levenshtein_distance_fast
 
 #: Пороги рейтинга в накопительной таблице, от большего к меньшему.
 DEFAULT_RATING_THRESHOLDS: tuple[float, ...] = (
@@ -156,7 +156,7 @@ class StatisticsAccumulator:
         Левенштейна, вычисленные кодом оценки вызывающей стороны. Если они не заданы,
         то вычисляются по строкам, чтобы вызывающий код без оценки по Левенштейну
         тоже давал согласованные числа. Сигнатура метода соответствует
-        :data:`search_core.PairObserver`, поэтому его можно передавать как
+        :data:`languageprop.core.search_core.PairObserver`, поэтому его можно передавать как
         ``pair_observer`` напрямую.
         """
 

@@ -7,11 +7,11 @@
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from constants import TransformModel
-from dolgopolsky import common_letters_count, ratcliff_similarity
-from dolgopolsky import transform as dolgopolsky_transform
-from profiles import PhonemeProfile, ResolvedProfile
-from text_distance import lcs_length_fast, levenshtein_distance_fast
+from languageprop.constants import TransformModel
+from languageprop.core.dolgopolsky import common_letters_count, ratcliff_similarity
+from languageprop.core.dolgopolsky import transform as dolgopolsky_transform
+from languageprop.core.profiles import PhonemeProfile, ResolvedProfile
+from languageprop.core.text_distance import lcs_length_fast, levenshtein_distance_fast
 
 SearchResult = dict[str, Any]
 PairObserver = Callable[[str, str, str, str, float, int], None]

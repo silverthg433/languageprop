@@ -9,9 +9,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from constants import NOISE_TYPES, NoiseType
-from dolgopolsky import compute_ranking_sum
-from profiles import PhonemeProfile, ResolvedProfile
+from languageprop.constants import NOISE_TYPES, NoiseType
+from languageprop.core.dolgopolsky import compute_ranking_sum
+from languageprop.core.profiles import PhonemeProfile, ResolvedProfile
 
 Distorter = Callable[[list[str], str, int, int], list[str]]
 ProgressCallback = Callable[[int, int, str], None]

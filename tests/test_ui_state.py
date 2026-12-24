@@ -13,7 +13,7 @@ QLabel = QtWidgets.QLabel
 QSplitter = QtWidgets.QSplitter
 QWidget = QtWidgets.QWidget
 
-from ui_state import (  # noqa: E402
+from languageprop.ui.ui_state import (  # noqa: E402
     add_recent_file,
     get_bool,
     get_float,

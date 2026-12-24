@@ -4,8 +4,8 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from constants import Metric, TransformModel
-from profiles import (
+from languageprop.constants import Metric, TransformModel
+from languageprop.core.profiles import (
     PhonemeProfile,
     ResolvedProfile,
     ensure_resolved,

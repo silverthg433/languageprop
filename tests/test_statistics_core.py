@@ -1,5 +1,5 @@
-from dolgopolsky import levenshtein_distance
-from statistics_core import (
+from languageprop.core.dolgopolsky import levenshtein_distance
+from languageprop.core.statistics_core import (
     DEFAULT_PREFIX_LENGTHS,
     DEFAULT_RATING_THRESHOLDS,
     StatisticsAccumulator,

@@ -11,7 +11,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from constants import TransformModel
+from languageprop.constants import TransformModel
 
 VOWEL_TOKEN = "H"
 DEFAULT_PROFILE_NAME = "Русский"

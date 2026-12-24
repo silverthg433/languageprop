@@ -2,7 +2,7 @@
 
 Бит-параллельные реализации ниже (алгоритм Майерса для Левенштейна и
 бит-вектор в духе Крочмора для LCS) дают ровно те же целые числа, что и
-эталонные функции динамического программирования в :mod:`dolgopolsky`, но
+эталонные функции динамического программирования в :mod:`languageprop.core.dolgopolsky`, но
 выполняются за ``O(len(text))`` операций с большими целыми вместо
 ``O(len(a) * len(b))`` циклов Python. Они активно используются в третьем слое
 поиска, где сравниваются миллионы пар коротких слов.
@@ -14,7 +14,7 @@
 
 from __future__ import annotations
 
-from dolgopolsky import lcs_length, levenshtein_distance
+from languageprop.core.dolgopolsky import lcs_length, levenshtein_distance
 
 #: Начиная с этой длины используется DP; реальные слова намного короче.
 BIT_LIMIT = 512

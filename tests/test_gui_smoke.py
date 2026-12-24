@@ -8,13 +8,13 @@ import pytest
 
 QtWidgets = pytest.importorskip("PyQt5.QtWidgets")
 
-import main  # noqa: E402
-from app_info import APP_NAME, APP_VERSION  # noqa: E402
-from linguist_searcher import BatchSearcherDialog, SearchWorker  # noqa: E402
-from profiles import ClassGroup, PhonemeProfile  # noqa: E402
-from search_batch import PreparedDictionary  # noqa: E402
-from statistics_core import StatisticsAccumulator  # noqa: E402
-from ui_profiles import ProfileState  # noqa: E402
+from languageprop.app_info import APP_NAME, APP_VERSION  # noqa: E402
+from languageprop.core.profiles import ClassGroup, PhonemeProfile  # noqa: E402
+from languageprop.core.search_batch import PreparedDictionary  # noqa: E402
+from languageprop.core.statistics_core import StatisticsAccumulator  # noqa: E402
+from languageprop.ui import main  # noqa: E402
+from languageprop.ui.linguist_searcher import BatchSearcherDialog, SearchWorker  # noqa: E402
+from languageprop.ui.ui_profiles import ProfileState  # noqa: E402
 
 QApplication = QtWidgets.QApplication
 QScrollArea = QtWidgets.QScrollArea

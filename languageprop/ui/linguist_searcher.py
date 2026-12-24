@@ -32,22 +32,22 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from dolgopolsky import transform as dolgopolsky_transform
-from io_utils import (
-    build_statistics_dataframes,
-    read_dictionary_file,
-    read_toponym_list_file,
-)
-from search_batch import (
+from languageprop.core.dolgopolsky import transform as dolgopolsky_transform
+from languageprop.core.search_batch import (
     PreparedDictionary,
     candidate_indices,
     prepared_ro_filter,
 )
-from search_core import exclude_similar_candidates, multimetric_analysis
-from statistics_core import StatisticsAccumulator
-from ui_icons import PRIMARY_COLOR, chart_icon, folder_icon, play_icon, save_icon
-from ui_profiles import ProfileController, ProfileSelector
-from ui_state import (
+from languageprop.core.search_core import exclude_similar_candidates, multimetric_analysis
+from languageprop.core.statistics_core import StatisticsAccumulator
+from languageprop.data.io_utils import (
+    build_statistics_dataframes,
+    read_dictionary_file,
+    read_toponym_list_file,
+)
+from languageprop.ui.ui_icons import PRIMARY_COLOR, chart_icon, folder_icon, play_icon, save_icon
+from languageprop.ui.ui_profiles import ProfileController, ProfileSelector
+from languageprop.ui.ui_state import (
     get_bool,
     get_float,
     get_int,
@@ -59,7 +59,7 @@ from ui_state import (
     save_splitter,
     set_value,
 )
-from ui_widgets import FileDropLabel
+from languageprop.ui.ui_widgets import FileDropLabel
 
 logger = logging.getLogger(__name__)
 

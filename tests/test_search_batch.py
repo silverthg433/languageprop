@@ -1,23 +1,23 @@
 """Тесты эквивалентности пакетного поиска с подготовленным словарём (векторизованная версия).
 
 Оптимизированный путь должен возвращать ровно тех же кандидатов, оценки, порядок
-и статистику, что и исходный цикл Python в :mod:`search_core`.
+и статистику, что и исходный цикл Python в :mod:`languageprop.core.search_core`.
 """
 
 import random
 
 import pytest
 
-from constants import TransformModel
-from profiles import BURYAT_PROFILE, RUSSIAN_PROFILE, resolve_profiles
-from search_batch import (
+from languageprop.constants import TransformModel
+from languageprop.core.profiles import BURYAT_PROFILE, RUSSIAN_PROFILE, resolve_profiles
+from languageprop.core.search_batch import (
     PreparedDictionary,
     candidate_indices,
     prepared_ro_filter,
     search_toponym,
 )
-from search_core import fast_filter, multimetric_analysis, ro_filter
-from statistics_core import StatisticsAccumulator
+from languageprop.core.search_core import fast_filter, multimetric_analysis, ro_filter
+from languageprop.core.statistics_core import StatisticsAccumulator
 
 RUSSIAN_ALPHABET = [chr(code) for code in range(0x430, 0x450)]
 

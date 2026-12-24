@@ -13,7 +13,7 @@ class TransformModel(IntEnum):
 
 
 class Metric(IntEnum):
-    """Индексы метрик, которые принимает :func:`dolgopolsky.compute_similarity_metrics`.
+    """Индексы метрик, которые принимает :func:`languageprop.core.dolgopolsky.compute_similarity_metrics`.
 
     ``RATCLIFF``, ``LCS`` и ``LEVENSHTEIN`` возвращают сходство: чем больше
     значение, тем лучше. ``MANHATTAN``, ``EUCLIDEAN`` и ``COSINE`` возвращают

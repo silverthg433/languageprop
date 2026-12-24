@@ -30,7 +30,10 @@ packaging = [
 ]
 
 [tool.setuptools]
-py-modules = ["main", "app_info", "avgsum_verification", "constants", "dolgopolsky", "io_utils", "linguist_searcher", "matrix_analysis", "profiles", "search_batch", "search_core", "statistics_core", "text_distance", "ui_icons", "ui_profiles", "ui_state", "ui_widgets", "verification_extension"]
+py-modules = ["main"]
+
+[tool.setuptools.packages.find]
+include = ["languageprop*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -39,7 +42,7 @@ addopts = "-ra"
 [tool.ruff]
 target-version = "py312"
 line-length = 120
-extend-exclude = ["build", "dist", "venv", ".idea", "__pycache__"]
+extend-exclude = ["build", "dist", "venv", ".venv", ".idea", "__pycache__"]
 
 [tool.ruff.lint]
 # Строгость повышается постепенно: сначала корректность и порядок импортов.
@@ -47,7 +50,19 @@ select = ["B", "C4", "E4", "E7", "E9", "F", "I", "SIM", "UP"]
 
 [tool.mypy]
 python_version = "3.13"
-files = ["avgsum_verification.py", "constants.py", "dolgopolsky.py", "io_utils.py", "matrix_analysis.py", "profiles.py", "search_batch.py", "search_core.py", "statistics_core.py", "text_distance.py", "verification_extension.py"]
+files = [
+    "languageprop/constants.py",
+    "languageprop/core/avgsum_verification.py",
+    "languageprop/core/dolgopolsky.py",
+    "languageprop/core/matrix_analysis.py",
+    "languageprop/core/profiles.py",
+    "languageprop/core/search_batch.py",
+    "languageprop/core/search_core.py",
+    "languageprop/core/statistics_core.py",
+    "languageprop/core/text_distance.py",
+    "languageprop/data/io_utils.py",
+    "languageprop/data/verification_extension.py",
+]
 ignore_missing_imports = true
 warn_unused_configs = true
 check_untyped_defs = true

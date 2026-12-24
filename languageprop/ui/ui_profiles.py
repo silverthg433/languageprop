@@ -28,8 +28,8 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from dolgopolsky import transform
-from profiles import (
+from languageprop.core.dolgopolsky import transform
+from languageprop.core.profiles import (
     BUILTIN_PROFILES,
     DEFAULT_PROFILE_NAME,
     ClassGroup,
@@ -41,7 +41,7 @@ from profiles import (
     resolve_profiles,
     validate_profile,
 )
-from ui_state import get_value, set_value
+from languageprop.ui.ui_state import get_value, set_value
 
 logger = logging.getLogger(__name__)
 

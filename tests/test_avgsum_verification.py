@@ -1,13 +1,13 @@
 import pytest
 
-from avgsum_verification import (
+from languageprop.constants import NoiseType
+from languageprop.core.avgsum_verification import (
     DEFAULT_LEVELS,
     DEFAULT_TRIALS,
     compute_avg_sum,
     run_avgsum_verification,
 )
-from constants import NoiseType
-from dolgopolsky import compute_ranking_sum
+from languageprop.core.dolgopolsky import compute_ranking_sum
 
 
 def _identity(words, noise, level, seed):

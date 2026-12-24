@@ -38,29 +38,34 @@ pytest
 ```
 
 - `ruff` проверяет корректность, порядок импортов и форматирование.
-- `mypy` проверяет чистое ядро: `avgsum_verification.py`, `constants.py`,
-  `dolgopolsky.py`, `io_utils.py`, `matrix_analysis.py`, `search_core.py`,
-  `verification_extension.py`.
+- `mypy` проверяет чистое ядро и модули ввода-вывода в `languageprop/core/`
+  и `languageprop/data/`.
 - `pytest` запускает тесты чистых модулей и offscreen smoke-тесты интерфейса
   (`QT_QPA_PLATFORM=offscreen`).
 
 ## Структура
 
-| Файл | Назначение |
+| Путь | Назначение |
 | --- | --- |
-| `main.py` | Точка входа, `WordProcessingApp` и `ToponymDialog` |
-| `app_info.py` | Название, версия и описание приложения |
-| `constants.py` | Модели преобразования, метрики и их направление |
-| `avgsum_verification.py` | Чистый расчёт AvgSUM-верификации (без Qt/pandas) |
-| `matrix_analysis.py` | Матрицы сходства, сортировка, статистика и словарь (только NumPy) |
-| `io_utils.py` | Загрузка списков, словарей и топонимов, экспорт в Excel/Word (без Qt) |
-| `search_core.py` | Трёхслойный поиск кандидатов (без Qt) |
-| `ui_icons.py` | Плоские иконки, нарисованные через `QPainter` |
-| `ui_state.py` | Сохранение геометрии, папок и параметров через `QSettings` |
-| `ui_widgets.py` | Виджеты с поддержкой drag&drop для загрузки файлов |
-| `dolgopolsky.py` | Чистое ядро: преобразования D0–D3 и метрики |
-| `verification_extension.py` | `VerificationSuite`: шумы, метрики устойчивости, экспорт |
-| `linguist_searcher.py` | `BatchSearcherDialog` и фоновый `SearchWorker` |
+| `main.py` | Точка входа для запуска и сборки |
+| `languageprop/app_info.py` | Название, версия и описание приложения |
+| `languageprop/constants.py` | Модели преобразования, метрики и их направление |
+| `languageprop/core/avgsum_verification.py` | Чистый расчёт AvgSUM-верификации (без Qt/pandas) |
+| `languageprop/core/matrix_analysis.py` | Матрицы сходства, сортировка, статистика и словарь (только NumPy) |
+| `languageprop/core/search_core.py` | Трёхслойный поиск кандидатов (без Qt) |
+| `languageprop/core/search_batch.py` | Векторизованный поиск с подготовленным словарём |
+| `languageprop/core/dolgopolsky.py` | Чистое ядро: преобразования D0–D3 и метрики |
+| `languageprop/core/profiles.py` | Профили фонемных классов и их слияние |
+| `languageprop/core/text_distance.py` | Быстрые бит-параллельные расстояния |
+| `languageprop/core/statistics_core.py` | Количественная статистика поиска |
+| `languageprop/data/io_utils.py` | Загрузка списков, словарей и топонимов, экспорт в Excel/Word (без Qt) |
+| `languageprop/data/verification_extension.py` | `VerificationSuite`: шумы, метрики устойчивости, экспорт |
+| `languageprop/ui/main.py` | `WordProcessingApp` и `ToponymDialog` |
+| `languageprop/ui/linguist_searcher.py` | `BatchSearcherDialog` и фоновый `SearchWorker` |
+| `languageprop/ui/ui_icons.py` | Плоские иконки, нарисованные через `QPainter` |
+| `languageprop/ui/ui_profiles.py` | Диалоги выбора и редактирования профилей |
+| `languageprop/ui/ui_state.py` | Сохранение геометрии, папок и параметров через `QSettings` |
+| `languageprop/ui/ui_widgets.py` | Виджеты с поддержкой drag&drop для загрузки файлов |
 
 ## Соглашения
 

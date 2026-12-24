@@ -17,10 +17,10 @@
 * слой 2 считает сходство Ратклиффа как
   ``2 * sum(min(word_count, toponym_count)) / (len_word + len_toponym)``.
 
-Оба правила математически совпадают с :func:`search_core.fast_filter` и
-:func:`search_core.ro_filter`: счётчики целые, деление то же, поэтому оценки
+Оба правила математически совпадают с :func:`languageprop.core.search_core.fast_filter` и
+:func:`languageprop.core.search_core.ro_filter`: счётчики целые, деление то же, поэтому оценки
 совпадают бит в бит, а при равенстве сохраняется порядок словаря. Третий слой
-без изменений берётся из :mod:`search_core`.
+без изменений берётся из :mod:`languageprop.core.search_core`.
 """
 
 from __future__ import annotations
@@ -30,16 +30,16 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from constants import TransformModel
-from profiles import PhonemeProfile, ResolvedProfile
-from search_core import (
+from languageprop.constants import TransformModel
+from languageprop.core.profiles import PhonemeProfile, ResolvedProfile
+from languageprop.core.search_core import (
     PairObserver,
     SearchResult,
     multimetric_analysis,
     transform_for_search,
 )
 
-#: Стандартное ограничение слоя 2; как в :func:`search_core.ro_filter`.
+#: Стандартное ограничение слоя 2; как в :func:`languageprop.core.search_core.ro_filter`.
 DEFAULT_MAX_CANDIDATES = 10_000_000
 
 
@@ -155,7 +155,7 @@ def prepared_ro_filter(
     transform_type: int = TransformModel.RAW,
     profile: ResolvedProfile | PhonemeProfile | None = None,
 ) -> list[SearchResult]:
-    """Векторизованный слой 2 с тем же результатом, что :func:`search_core.ro_filter`."""
+    """Векторизованный слой 2 с тем же результатом, что :func:`languageprop.core.search_core.ro_filter`."""
 
     if indices.size == 0:
         return []

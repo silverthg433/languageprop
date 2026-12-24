@@ -4,10 +4,10 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from constants import Metric, NoiseType, TransformModel
-from dolgopolsky import ratcliff_similarity, transform
-from profiles import BURYAT_PROFILE, alphabet_for_transform, resolve_profiles
-from verification_extension import VerificationSuite
+from languageprop.constants import Metric, NoiseType, TransformModel
+from languageprop.core.dolgopolsky import ratcliff_similarity, transform
+from languageprop.core.profiles import BURYAT_PROFILE, alphabet_for_transform, resolve_profiles
+from languageprop.data.verification_extension import VerificationSuite
 
 
 class _FakeApp:
