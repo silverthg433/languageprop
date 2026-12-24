@@ -1,4 +1,4 @@
-"""Smoke tests for the Qt windows built with the offscreen platform plugin."""
+"""Smoke-тесты окон Qt на offscreen-платформе."""
 
 import os
 

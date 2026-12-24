@@ -1,7 +1,7 @@
-"""Customisable phoneme-class profiles for the Dolgopolsky transforms.
+"""Настраиваемые профили фонемных классов для преобразований Долгопольского.
 
-The module is deliberately Qt-free so profiles can be resolved, validated and
-serialised in tests and background workers without a GUI.
+Модуль намеренно не зависит от Qt, чтобы профили можно было разрешать,
+проверять и сериализовать в тестах и фоновых потоках без GUI.
 """
 
 from __future__ import annotations
@@ -20,13 +20,13 @@ MAX_SEQUENCE_LENGTH = 4
 
 
 def normalize_sequence(value: str) -> str:
-    """Return a lower-case sequence without surrounding whitespace."""
+    """Возвращает последовательность в нижнем регистре без пробелов по краям."""
 
     return value.strip().lower()
 
 
 def parse_letters(value: str | Iterable[str]) -> tuple[str, ...]:
-    """Parse a comma/space separated list of letters or digraphs."""
+    """Разбирает список букв или диграфов, разделённых запятыми или пробелами."""
 
     if isinstance(value, str):
         chunks = value.replace(";", ",").replace("\n", ",").split(",")
@@ -48,7 +48,7 @@ def parse_letters(value: str | Iterable[str]) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class ClassGroup:
-    """One output class: a token and the input sequences that map to it."""
+    """Один выходной класс: токен и входные последовательности, которые в него отображаются."""
 
     token: str
     letters: tuple[str, ...]
@@ -60,7 +60,7 @@ class ClassGroup:
 
 @dataclass(frozen=True)
 class PhonemeProfile:
-    """A named, editable set of consonant classes and vowels."""
+    """Именованный редактируемый набор согласных классов и гласных."""
 
     name: str
     classes: tuple[ClassGroup, ...]
@@ -78,7 +78,7 @@ class PhonemeProfile:
 
 @dataclass(frozen=True)
 class ProfileConflict:
-    """A sequence claimed by two profiles with different classes."""
+    """Последовательность, которую два профиля относят к разным классам."""
 
     sequence: str
     existing_token: str
@@ -89,7 +89,7 @@ class ProfileConflict:
 
 @dataclass(frozen=True)
 class ResolvedProfile:
-    """A merged, ready-to-use mapping of input sequences to class tokens."""
+    """Объединённое готовое отображение входных последовательностей в токены классов."""
 
     names: tuple[str, ...]
     consonants: Mapping[str, str]
@@ -218,7 +218,7 @@ _CONFLICT_MESSAGE = "Выберите хотя бы один профиль."
 
 
 def validate_profile(profile: PhonemeProfile) -> list[str]:
-    """Return a list of human-readable validation errors for ``profile``."""
+    """Возвращает список понятных ошибок проверки профиля ``profile``."""
 
     errors: list[str] = []
     if not profile.name:
@@ -269,11 +269,11 @@ def resolve_profiles(
     profiles: Sequence[PhonemeProfile],
     overrides: Mapping[str, str] | None = None,
 ) -> ResolvedProfile:
-    """Merge profiles in priority order and return a resolved mapping.
+    """Объединяет профили по приоритету и возвращает разрешённое отображение.
 
-    The first profile that claims a sequence wins. Conflicts are recorded so
-    the GUI can display them; ``overrides`` can reassign a sequence to another
-    token (use ``H`` for vowels).
+    Побеждает первый профиль, заявивший последовательность. Конфликты
+    запоминаются для показа в интерфейсе; ``overrides`` может переназначить
+    последовательность на другой токен (для гласных используется ``H``).
     """
 
     if not profiles:
@@ -362,7 +362,7 @@ DEFAULT_RESOLVED = resolve_profiles([RUSSIAN_PROFILE])
 def ensure_resolved(
     profile: ResolvedProfile | PhonemeProfile | Sequence[PhonemeProfile] | None,
 ) -> ResolvedProfile:
-    """Normalise any accepted profile representation to ``ResolvedProfile``."""
+    """Приводит любое допустимое представление профиля к ``ResolvedProfile``."""
 
     if profile is None:
         return DEFAULT_RESOLVED
@@ -377,7 +377,7 @@ def alphabet_for_transform(
     profile: ResolvedProfile | PhonemeProfile | Sequence[PhonemeProfile] | None,
     transform_type: int,
 ) -> tuple[str, ...]:
-    """Return the character alphabet appropriate for vector metrics."""
+    """Возвращает алфавит символов для векторных метрик."""
 
     resolved = ensure_resolved(profile)
     if transform_type == TransformModel.RAW:
@@ -388,7 +388,7 @@ def alphabet_for_transform(
 
 
 def profile_to_dict(profile: PhonemeProfile) -> dict[str, Any]:
-    """Serialise a profile to a JSON-friendly dictionary."""
+    """Сериализует профиль в словарь, пригодный для JSON."""
 
     return {
         "name": profile.name,
@@ -399,7 +399,7 @@ def profile_to_dict(profile: PhonemeProfile) -> dict[str, Any]:
 
 
 def profile_from_dict(data: Mapping[str, Any]) -> PhonemeProfile:
-    """Load a custom profile from a JSON-friendly dictionary."""
+    """Загружает пользовательский профиль из словаря, пригодного для JSON."""
 
     name = str(data.get("name", "")).strip()
     raw_classes = data.get("classes", [])
@@ -438,13 +438,13 @@ def profile_from_dict(data: Mapping[str, Any]) -> PhonemeProfile:
 
 
 def profiles_to_json(profiles: Iterable[PhonemeProfile]) -> str:
-    """Serialise custom profiles to a JSON string."""
+    """Сериализует пользовательские профили в строку JSON."""
 
     return json.dumps([profile_to_dict(profile) for profile in profiles], ensure_ascii=False, indent=2)
 
 
 def profiles_from_json(raw: str | list[Any] | None) -> list[PhonemeProfile]:
-    """Load custom profiles from a JSON string or an already decoded list."""
+    """Загружает пользовательские профили из строки JSON или уже декодированного списка."""
 
     if raw in (None, "", []):
         return []

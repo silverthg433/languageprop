@@ -1,4 +1,4 @@
-"""Application metadata shared by the UI and packaging."""
+"""Метаданные приложения, общие для интерфейса и упаковки."""
 
 APP_NAME = "Помощник лингвиста"
 APP_VERSION = "0.40.0"

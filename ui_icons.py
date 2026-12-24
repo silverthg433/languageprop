@@ -1,4 +1,4 @@
-"""Small flat icons drawn with QPainter, so the UI needs no image assets."""
+"""Небольшие плоские иконки, нарисованные через QPainter: интерфейсу не нужны файлы изображений."""
 
 from collections.abc import Callable
 

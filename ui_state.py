@@ -1,4 +1,4 @@
-"""QSettings-backed persistence for window layout and user preferences."""
+"""Сохранение геометрии окон и настроек пользователя через QSettings."""
 
 import os
 from typing import Any
@@ -11,7 +11,7 @@ from app_info import APP_ORGANIZATION as ORGANIZATION
 
 
 def app_settings() -> QSettings:
-    """Return the application-wide INI settings store."""
+    """Возвращает общее хранилище настроек приложения в формате INI."""
 
     return QSettings(QSettings.IniFormat, QSettings.UserScope, ORGANIZATION, APPLICATION)
 
@@ -27,7 +27,7 @@ def _restore_byte_array(value: Any) -> QByteArray | None:
 
 
 def restore_geometry(widget: QWidget, key: str, store: QSettings | None = None) -> bool:
-    """Restore a widget geometry saved under ``geometry/<key>``."""
+    """Восстанавливает геометрию виджета, сохранённую в ``geometry/<key>``."""
 
     state = _restore_byte_array(_resolve(store).value(f"geometry/{key}"))
     if state is None:
@@ -36,13 +36,13 @@ def restore_geometry(widget: QWidget, key: str, store: QSettings | None = None) 
 
 
 def save_geometry(widget: QWidget, key: str, store: QSettings | None = None) -> None:
-    """Persist a widget geometry under ``geometry/<key>``."""
+    """Сохраняет геометрию виджета в ``geometry/<key>``."""
 
     _resolve(store).setValue(f"geometry/{key}", widget.saveGeometry())
 
 
 def restore_splitter(splitter: QSplitter, key: str, store: QSettings | None = None) -> bool:
-    """Restore splitter sizes saved under ``splitter/<key>``."""
+    """Восстанавливает размеры разделителя, сохранённые в ``splitter/<key>``."""
 
     state = _restore_byte_array(_resolve(store).value(f"splitter/{key}"))
     if state is None:
@@ -51,7 +51,7 @@ def restore_splitter(splitter: QSplitter, key: str, store: QSettings | None = No
 
 
 def save_splitter(splitter: QSplitter, key: str, store: QSettings | None = None) -> None:
-    """Persist splitter sizes under ``splitter/<key>``."""
+    """Сохраняет размеры разделителя в ``splitter/<key>``."""
 
     _resolve(store).setValue(f"splitter/{key}", splitter.saveState())
 
@@ -65,7 +65,7 @@ def set_value(key: str, value: Any, store: QSettings | None = None) -> None:
 
 
 def get_int(key: str, default: int = 0, store: QSettings | None = None) -> int:
-    """Read an integer, falling back to ``default`` for malformed values."""
+    """Читает целое число; при некорректном значении возвращает ``default``."""
 
     try:
         return int(get_value(key, default, store))
@@ -74,7 +74,7 @@ def get_int(key: str, default: int = 0, store: QSettings | None = None) -> int:
 
 
 def get_float(key: str, default: float = 0.0, store: QSettings | None = None) -> float:
-    """Read a float, falling back to ``default`` for malformed values."""
+    """Читает число с плавающей точкой; при некорректном значении возвращает ``default``."""
 
     try:
         return float(get_value(key, default, store))
@@ -83,7 +83,7 @@ def get_float(key: str, default: float = 0.0, store: QSettings | None = None) ->
 
 
 def get_bool(key: str, default: bool = False, store: QSettings | None = None) -> bool:
-    """Read a boolean from QSettings, accepting textual values."""
+    """Читает логическое значение из QSettings, в том числе в текстовом виде."""
 
     value = get_value(key, default, store)
     if isinstance(value, bool):
@@ -96,26 +96,26 @@ def get_bool(key: str, default: bool = False, store: QSettings | None = None) ->
 
 
 def get_last_directory(key: str, store: QSettings | None = None) -> str:
-    """Return the last directory remembered for a file role."""
+    """Возвращает последнюю папку, запомненную для роли файла."""
 
     return str(get_value(f"paths/{key}", "", store))
 
 
 def set_last_directory(key: str, directory: str, store: QSettings | None = None) -> None:
-    """Remember a directory for a file role."""
+    """Запоминает папку для роли файла."""
 
     if directory:
         set_value(f"paths/{key}", directory, store)
 
 
 def remember_file(key: str, file_path: str, store: QSettings | None = None) -> None:
-    """Remember the directory of a selected file."""
+    """Запоминает папку выбранного файла."""
 
     set_last_directory(key, os.path.dirname(file_path), store)
 
 
 def get_recent_files(key: str, store: QSettings | None = None) -> list[str]:
-    """Return recently used files for a role, newest first."""
+    """Возвращает недавние файлы для роли, начиная с самых новых."""
 
     raw = get_value(f"recent/{key}", [], store)
     if isinstance(raw, str):
@@ -126,7 +126,7 @@ def get_recent_files(key: str, store: QSettings | None = None) -> list[str]:
 
 
 def add_recent_file(key: str, file_path: str, limit: int = 5, store: QSettings | None = None) -> list[str]:
-    """Add a file to a role's recent list, moving it to the front."""
+    """Добавляет файл в список недавних для роли, перемещая его в начало."""
 
     if not file_path:
         return get_recent_files(key, store)

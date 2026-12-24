@@ -1,7 +1,7 @@
-"""Pure three-layer toponym search.
+"""Чистый трёхслойный поиск топонимов.
 
-The batch searcher runs this logic on a background thread; keeping it free of
-Qt makes the filtering and ranking rules directly testable.
+Пакетный поиск выполняет эту логику в фоновом потоке; отсутствие Qt
+позволяет напрямую тестировать правила фильтрации и ранжирования.
 """
 
 from collections.abc import Callable, Sequence
@@ -18,10 +18,10 @@ PairObserver = Callable[[str, str, str, str, float, int], None]
 
 
 def levenshtein_similarity(first: str, second: str) -> tuple[float, int]:
-    """Return ``(1 - d / max_len, d)`` for the classic Levenshtein distance.
+    """Возвращает ``(1 - d / max_len, d)`` для классического расстояния Левенштейна.
 
-    The distance is returned too so callers can reuse it instead of computing
-    it twice (the batch search feeds it to the statistics observer).
+    Расстояние возвращается тоже, чтобы вызывающий код не считал его дважды
+    (пакетный поиск передаёт его наблюдателю статистики).
     """
 
     first = (first or "").lower()
@@ -38,7 +38,7 @@ def transform_for_search(
     transform_type: int,
     profile: ResolvedProfile | PhonemeProfile | None = None,
 ) -> str:
-    """Apply a Dolgopolsky model and lower-case the result for comparison."""
+    """Применяет модель Долгопольского и приводит результат к нижнему регистру для сравнения."""
 
     if transform_type == TransformModel.RAW:
         return word.lower()
@@ -46,7 +46,7 @@ def transform_for_search(
 
 
 def fast_filter(toponym: str, dictionary: Sequence[str], min_word_length: int = 3) -> list[str]:
-    """Layer 1: keep words sharing at least one character with the toponym."""
+    """Слой 1: оставляет слова с хотя бы одним общим символом с топонимом."""
 
     toponym_set = set(toponym.lower())
     candidates = []
@@ -67,7 +67,7 @@ def ro_filter(
     transform_type: int = TransformModel.RAW,
     profile: ResolvedProfile | PhonemeProfile | None = None,
 ) -> list[SearchResult]:
-    """Layer 2: keep candidates whose Ratcliff similarity clears a threshold."""
+    """Слой 2: оставляет кандидатов, у которых сходство Ратклиффа выше порога."""
 
     toponym_transformed = transform_for_search(toponym, transform_type, profile)
 
@@ -84,7 +84,7 @@ def ro_filter(
 
 
 def compute_lcs2(s1: str, s2: str) -> float:
-    """Return the Dice-like LCS coefficient used by the third layer."""
+    """Возвращает коэффициент LCS в стиле Дайса для третьего слоя."""
 
     s1 = (s1 or "").lower()
     s2 = (s2 or "").lower()
@@ -96,13 +96,13 @@ def compute_lcs2(s1: str, s2: str) -> float:
 
 
 def compute_lev(s1: str, s2: str) -> float:
-    """Return normalized Levenshtein similarity (1.0 = identical)."""
+    """Возвращает нормированное сходство по Левенштейну (1.0 — совпадение)."""
 
     return levenshtein_similarity(s1, s2)[0]
 
 
 def words_similar(word1: str, word2: str, threshold: float) -> bool:
-    """Return True when two words are duplicates for de-duplication purposes."""
+    """Возвращает True, если два слова считаются дублями при дедупликации."""
 
     if word1 == word2:
         return True
@@ -116,7 +116,7 @@ def words_similar(word1: str, word2: str, threshold: float) -> bool:
 def exclude_similar_candidates(
     candidates: Sequence[SearchResult], similarity_threshold: float = 0.9
 ) -> list[SearchResult]:
-    """Drop later candidates that are near-duplicates of an earlier one."""
+    """Убирает последующих кандидатов, почти совпадающих с более ранним."""
 
     unique_candidates: list[SearchResult] = []
     used_words: set[str] = set()
@@ -149,12 +149,12 @@ def multimetric_analysis(
     profile: ResolvedProfile | PhonemeProfile | None = None,
     pair_observer: PairObserver | None = None,
 ) -> list[SearchResult]:
-    """Layer 3: score candidates by RO + LCS + LEV and return the best ones.
+    """Слой 3: оценивает кандидатов по RO + LCS + LEV и возвращает лучших.
 
-    ``pair_observer`` receives every scored pair (before the rating filter,
-    duplicate removal and top-N truncation) together with its classic
-    Levenshtein distance, so callers can accumulate quantitative statistics over
-    the full candidate space without recomputing distances.
+    ``pair_observer`` получает каждую оценённую пару (до фильтра по рейтингу,
+    удаления дублей и обрезки до top-N) вместе с классическим расстоянием
+    Левенштейна, чтобы вызывающий код мог накопить количественную статистику
+    по всему пространству кандидатов без пересчёта расстояний.
     """
 
     toponym_transformed = transform_for_search(toponym, transform_type, profile)

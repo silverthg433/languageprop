@@ -1,7 +1,7 @@
-"""AvgSUM verification logic, independent of Qt and pandas.
+"""Расчёт AvgSUM-верификации без зависимости от Qt и pandas.
 
-The GUI collects user input, shows progress, and writes reports; everything in
-this module is pure computation so it can be tested headlessly.
+Интерфейс собирает входные данные, показывает прогресс и сохраняет отчёты;
+здесь остаются только вычисления, поэтому модуль можно тестировать без GUI.
 """
 
 from collections.abc import Callable, Iterable, Sequence
@@ -22,7 +22,7 @@ DEFAULT_TRIALS = 5
 
 @dataclass(frozen=True)
 class AvgSumResult:
-    """Outcome of an AvgSUM verification run."""
+    """Результат одного прогона AvgSUM-верификации."""
 
     base_avg_sum: float
     summary_rows: list[dict]
@@ -36,7 +36,7 @@ def compute_avg_sum(
     model_index: int,
     profile: ResolvedProfile | PhonemeProfile | None = None,
 ) -> float:
-    """Return the mean ranking SUM of ``candidates`` against ``top``."""
+    """Вычисляет среднюю ранговую сумму кандидатов относительно ``top``."""
 
     sums = [compute_ranking_sum(top, cand, model_index, profile)[0] for cand in candidates]
     return float(np.mean(sums)) if sums else 0.0
@@ -53,11 +53,11 @@ def run_avgsum_verification(
     progress_callback: ProgressCallback | None = None,
     profile: ResolvedProfile | PhonemeProfile | None = None,
 ) -> AvgSumResult:
-    """Verify how noise degrades the average ranking SUM.
+    """Проверяет, как шум снижает среднюю ранговую сумму.
 
-    ``distorter`` must accept ``(candidates, noise, level, seed)`` and return a
-    distorted copy of the candidate list. The seed is the zero-based trial
-    index, so distortions stay reproducible across runs.
+    ``distorter`` получает ``(candidates, noise, level, seed)`` и возвращает
+    искажённую копию списка кандидатов. ``seed`` — номер испытания с нуля,
+    поэтому искажения воспроизводимы между запусками.
     """
 
     noise_types = list(NOISE_TYPES) if noise_types is None else list(noise_types)

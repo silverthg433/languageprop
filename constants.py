@@ -1,10 +1,10 @@
-"""Shared domain constants for the linguist assistant."""
+"""Общие константы предметной области помощника лингвиста."""
 
 from enum import IntEnum, StrEnum
 
 
 class TransformModel(IntEnum):
-    """Dolgopolsky transformation models (UI indices 0-3)."""
+    """Модели преобразования Долгопольского (индексы интерфейса 0–3)."""
 
     RAW = 0
     VOWELS_TO_H = 1
@@ -13,11 +13,11 @@ class TransformModel(IntEnum):
 
 
 class Metric(IntEnum):
-    """Metric indices accepted by :func:`dolgopolsky.compute_similarity_metrics`.
+    """Индексы метрик, которые принимает :func:`dolgopolsky.compute_similarity_metrics`.
 
-    ``RATCLIFF``, ``LCS`` and ``LEVENSHTEIN`` return similarity scores where a
-    higher value is better. ``MANHATTAN``, ``EUCLIDEAN`` and ``COSINE`` return
-    distances where a lower value is better.
+    ``RATCLIFF``, ``LCS`` и ``LEVENSHTEIN`` возвращают сходство: чем больше
+    значение, тем лучше. ``MANHATTAN``, ``EUCLIDEAN`` и ``COSINE`` возвращают
+    расстояния: чем меньше значение, тем лучше.
     """
 
     RATCLIFF = 0
@@ -29,7 +29,7 @@ class Metric(IntEnum):
 
 
 class NoiseType(StrEnum):
-    """Distortion types used by the verification suite."""
+    """Типы искажений для набора верификации."""
 
     SUBSTITUTE = "substitute"
     DELETE = "delete"
@@ -46,6 +46,6 @@ NOISE_TYPES = tuple(NoiseType)
 
 
 def is_similarity_metric(metric_type: int) -> bool:
-    """Return True when a higher metric value means a better match."""
+    """Возвращает True, если большее значение метрики означает лучшее совпадение."""
 
     return metric_type < Metric.MANHATTAN

@@ -1,16 +1,16 @@
-"""Quantitative statistics over toponym/candidate search pairs.
+"""Количественная статистика по парам «топоним — кандидат».
 
-The module is deliberately Qt-free and pandas-free: it accumulates counters for
-rating thresholds, Levenshtein distances and conditional root matches, then
-returns plain dictionaries. ``io_utils`` turns those rows into Excel sheets.
+Модуль намеренно не зависит от Qt и pandas: он накапливает счётчики порогов
+рейтинга, расстояний Левенштейна и условных совпадений корней, а затем
+возвращает обычные словари. ``io_utils`` превращает эти строки в листы Excel.
 
-Distances are the classic Levenshtein ones used by the search itself (adjacent
-transpositions count as two edits), so the report matches the ``LEV`` values
-shown in the UI.
+Расстояния — классический Левенштейн, который используется в самом поиске
+(соседние перестановки считаются за две правки), поэтому отчёт совпадает со
+значениями ``LEV`` в интерфейсе.
 
-Pairs are expected to be the ones that already passed the RO filter, before
-top-N truncation, "exclude similar" and rating filtering, so the counts describe
-the whole candidate space instead of the displayed hits.
+Ожидаются пары, уже прошедшие фильтр RO, до обрезки top-N, «исключения похожих»
+и фильтрации по рейтингу: счётчики описывают всё пространство кандидатов,
+а не только показанные совпадения.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from typing import Any
 
 from text_distance import levenshtein_distance_fast
 
-#: Rating thresholds shown in the cumulative table, highest first.
+#: Пороги рейтинга в накопительной таблице, от большего к меньшему.
 DEFAULT_RATING_THRESHOLDS: tuple[float, ...] = (
     3.0,
     2.9,
@@ -48,7 +48,7 @@ _FULL_MATCH_TOLERANCE = 1e-9
 
 
 def common_prefix_length(first: str, second: str) -> int:
-    """Return the number of identical leading characters."""
+    """Возвращает число одинаковых начальных символов."""
 
     first = (first or "").lower()
     second = (second or "").lower()
@@ -66,7 +66,7 @@ def _append_text(bucket: list[str], text: str) -> None:
 
 
 def _append_pair_example(bucket: list[str], toponym: str, candidate: str, rating: float) -> None:
-    """Append a formatted example only when the bucket still has room."""
+    """Добавляет форматированный пример, только если в корзине ещё есть место."""
 
     if len(bucket) < EXAMPLES_PER_BUCKET:
         bucket.append(f"{toponym} — {candidate} (P={rating:.2f})")
@@ -96,7 +96,7 @@ class _ToponymStats:
 
 
 class StatisticsAccumulator:
-    """Accumulate counts for rating thresholds, edit distances and roots."""
+    """Накапливает счётчики порогов рейтинга, расстояний и корней."""
 
     def __init__(
         self,
@@ -116,7 +116,7 @@ class StatisticsAccumulator:
         self.full_toponyms: set[str] = set()
         self.full_examples: list[str] = []
 
-        # Thresholds strictly below the maximum are cumulative "P > threshold".
+        # Пороги строго ниже максимума — накопительные «P > порог».
         self._strict_thresholds = tuple(t for t in self.rating_thresholds if t < RATING_MAX)
         self.rating_counts: dict[float, int] = dict.fromkeys(self._strict_thresholds, 0)
         self.rating_toponyms: dict[float, set[str]] = {threshold: set() for threshold in self._strict_thresholds}
@@ -138,7 +138,7 @@ class StatisticsAccumulator:
 
         self.per_toponym: dict[str, _ToponymStats] = {}
 
-    # ------------------------------------------------------------------ adding
+    # ------------------------------------------------------------------ добавление
 
     def add_pair(
         self,
@@ -150,14 +150,14 @@ class StatisticsAccumulator:
         lev_distance_transformed: int | None = None,
         lev_distance_raw: int | None = None,
     ) -> None:
-        """Add one toponym/candidate pair to the counters.
+        """Добавляет одну пару «топоним — кандидат» в счётчики.
 
-        ``lev_distance_transformed`` and ``lev_distance_raw`` are the classic
-        Levenshtein distances as computed by the caller's scoring code. When
-        omitted, they are derived from the strings so that callers that do not
-        score with Levenshtein still produce consistent numbers. The method
-        matches :data:`search_core.PairObserver`, so it can be passed as
-        ``pair_observer`` directly.
+        ``lev_distance_transformed`` и ``lev_distance_raw`` — классические расстояния
+        Левенштейна, вычисленные кодом оценки вызывающей стороны. Если они не заданы,
+        то вычисляются по строкам, чтобы вызывающий код без оценки по Левенштейну
+        тоже давал согласованные числа. Сигнатура метода соответствует
+        :data:`search_core.PairObserver`, поэтому его можно передавать как
+        ``pair_observer`` напрямую.
         """
 
         toponym = (toponym or "").strip()
@@ -235,7 +235,7 @@ class StatisticsAccumulator:
             stats.root_hits += 1
 
     def merge(self, other: StatisticsAccumulator) -> None:
-        """Merge counters from another accumulator (one worker per toponym)."""
+        """Объединяет счётчики с другим накопителем (по одному обработчику на топоним)."""
 
         self.total_pairs += other.total_pairs
         self.toponyms |= other.toponyms
@@ -301,14 +301,14 @@ class StatisticsAccumulator:
                 )
             target.root_hits += source.root_hits
 
-    # ------------------------------------------------------------------ tables
+    # ------------------------------------------------------------------ таблицы
 
     @property
     def share_denominator(self) -> int:
         return max(self.total_pairs, 1)
 
     def rating_rows(self) -> list[dict[str, Any]]:
-        """Return the cumulative rating-threshold table with exact buckets."""
+        """Возвращает накопительную таблицу порогов рейтинга с точными корзинами."""
 
         rows: list[dict[str, Any]] = []
         previous_cumulative = 0
@@ -335,7 +335,7 @@ class StatisticsAccumulator:
         return rows
 
     def levenshtein_rows(self) -> list[dict[str, Any]]:
-        """Return exact classic Levenshtein distance buckets."""
+        """Возвращает точные корзины классического расстояния Левенштейна."""
 
         rows: list[dict[str, Any]] = []
         for bucket in range(self.max_distance_bucket + 1):
@@ -362,7 +362,7 @@ class StatisticsAccumulator:
         return rows
 
     def root_rows(self) -> list[dict[str, Any]]:
-        """Return conditional root-match rows based on common prefixes."""
+        """Возвращает строки условных совпадений корней по общим префиксам."""
 
         rows: list[dict[str, Any]] = []
         for length in self.prefix_lengths:
@@ -388,7 +388,7 @@ class StatisticsAccumulator:
         return rows
 
     def per_toponym_rows(self) -> list[dict[str, Any]]:
-        """Return one row per toponym with the key counters."""
+        """Возвращает по одной строке на топоним с основными счётчиками."""
 
         rows: list[dict[str, Any]] = []
         root_length = self.prefix_lengths[0] if self.prefix_lengths else 3

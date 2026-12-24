@@ -1,5 +1,6 @@
 .idea/
 venv/
+.venv/
 verification_plots_20251022_035059/
 verification_plots_20251101_193508/
 verification_plots_*/

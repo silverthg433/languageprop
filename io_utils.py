@@ -1,7 +1,7 @@
-"""Word-list loading and Excel/Word export helpers.
+"""Загрузка списков слов и экспорт в Excel/Word.
 
-Everything here is Qt-free so it can be tested headlessly; the GUI only picks
-file paths and shows progress dialogs.
+Здесь нет Qt, поэтому модуль можно тестировать без GUI: интерфейс только
+выбирает пути к файлам и показывает прогресс.
 """
 
 import re
@@ -24,9 +24,9 @@ TransformFn = Callable[[str, int], str]
 
 
 def read_word_list_file(file_path: str) -> list[str]:
-    """Read the first column of an ``.xlsx`` or CSV/TXT word list.
+    """Читает первый столбец списка слов из ``.xlsx`` или CSV/TXT.
 
-    CSV files are decoded as UTF-8 first and fall back to cp1251.
+    CSV сначала декодируется как UTF-8, при ошибке используется cp1251.
     """
 
     if file_path.lower().endswith(".xlsx"):
@@ -40,10 +40,10 @@ def read_word_list_file(file_path: str) -> list[str]:
 
 
 def read_token_table(file_path: str) -> pd.DataFrame:
-    """Read a table or a whitespace/comma separated token list.
+    """Читает таблицу или список токенов через пробелы/запятые.
 
-    Plain text files are split on spaces, commas, tabs and semicolons, matching
-    the batch searcher's legacy behavior.
+    Текстовые файлы разбиваются по пробелам, запятым, табуляции и точкам с запятой —
+    как в прежней версии пакетного поиска.
     """
 
     lower = file_path.lower()
@@ -63,10 +63,10 @@ def read_token_table(file_path: str) -> pd.DataFrame:
 
 
 def read_dictionary_file(file_path: str, with_translations: bool = False) -> tuple[list[str], dict[str, str]]:
-    """Read dictionary words and optional second-column translations.
+    """Читает слова словаря и необязательные переводы из второго столбца.
 
-    Words are de-duplicated case-insensitively; the first spelling is kept and
-    translations are keyed by the lower-cased word.
+    Повторы слов удаляются без учёта регистра: сохраняется первое написание,
+    а переводы привязаны к слову в нижнем регистре.
     """
 
     df = read_token_table(file_path)
@@ -92,7 +92,7 @@ def read_dictionary_file(file_path: str, with_translations: bool = False) -> tup
 
 
 def read_toponym_list_file(file_path: str) -> list[str]:
-    """Read toponyms, collapse inner whitespace, and drop blanks/duplicates."""
+    """Читает топонимы, схлопывает внутренние пробелы и убирает пустые строки и повторы."""
 
     df = read_token_table(file_path)
     toponyms: list[str] = []
@@ -116,7 +116,7 @@ def build_matrix_dataframe(
     index_labels: Sequence[str],
     column_labels: Sequence[str],
 ) -> pd.DataFrame:
-    """Format a numeric matrix as a six-decimal string table."""
+    """Форматирует числовую матрицу как таблицу строк с шестью знаками после запятой."""
 
     matrix_data = [[f"{matrix[i, j]:.6f}" for j in range(matrix.shape[1])] for i in range(matrix.shape[0])]
     return pd.DataFrame(matrix_data, index=index_labels, columns=column_labels)
@@ -130,7 +130,7 @@ def build_dictionary_dataframe(
     sorted_indices: np.ndarray,
     top_n: int = 10,
 ) -> pd.DataFrame:
-    """Build the flat top-N dictionary table used by the Excel export."""
+    """Строит плоскую таблицу словаря top-N для экспорта в Excel."""
 
     rows = []
     for i in range(sorted_matrix.shape[0]):
@@ -149,7 +149,7 @@ def build_dictionary_dataframe(
 
 
 def build_d3_dataframe(d3_metrics: Mapping[str, Any]) -> pd.DataFrame:
-    """Format D3 ``S``/``M``/``N`` metrics as a single-row table."""
+    """Форматирует метрики D3 (``S``, ``M``, ``N``) в таблицу из одной строки."""
 
     return pd.DataFrame(
         {
@@ -169,7 +169,7 @@ def build_complex_dictionary_dataframe(
     alphabet: Sequence[str] = RUSSIAN_ALPHABET,
     top_n: int = 10,
 ) -> pd.DataFrame:
-    """Compute the multi-metric top-N dictionary for every A word."""
+    """Считает многометрический словарь top-N для каждого слова списка A."""
 
     transformed_b_list = [(word_b, transform_fn(word_b, transform_type)) for word_b in words_b]
 
@@ -223,7 +223,7 @@ def write_matrix_excel(
     column_labels: Sequence[str],
     sheet_name: str,
 ) -> str:
-    """Write a matrix to an ``.xlsx`` sheet."""
+    """Записывает матрицу в лист ``.xlsx``."""
 
     build_matrix_dataframe(matrix, index_labels, column_labels).to_excel(file_path, sheet_name=sheet_name)
     return file_path
@@ -238,7 +238,7 @@ def write_dictionary_excel(
     sorted_indices: np.ndarray,
     top_n: int = 10,
 ) -> str:
-    """Write the top-N dictionary to an ``.xlsx`` sheet."""
+    """Записывает словарь top-N в лист ``.xlsx``."""
 
     build_dictionary_dataframe(words_a, words_b, sorted_matrix, row_indices, sorted_indices, top_n).to_excel(
         file_path, sheet_name="Словарь", index=False
@@ -247,7 +247,7 @@ def write_dictionary_excel(
 
 
 def write_d3_excel(file_path: str, d3_metrics: Mapping[str, Any]) -> str:
-    """Write D3 metrics to an ``.xlsx`` file."""
+    """Записывает метрики D3 в файл ``.xlsx``."""
 
     build_d3_dataframe(d3_metrics).to_excel(file_path, index=False)
     return file_path
@@ -266,7 +266,7 @@ def write_complex_dictionary_excel(
     top_n: int = 10,
     profile_name: str = "",
 ) -> str:
-    """Write the multi-metric dictionary plus a parameters sheet."""
+    """Записывает многометрический словарь и лист параметров."""
 
     df = build_complex_dictionary_dataframe(
         words_a,
@@ -296,7 +296,7 @@ def _require_docx() -> None:
 
 
 def export_d3_report_to_word(file_path: str, d3_metrics: Mapping[str, Any]) -> str:
-    """Write the short D3 Word report."""
+    """Записывает краткий отчёт D3 в Word."""
 
     _require_docx()
     doc = Document()
@@ -316,7 +316,7 @@ def export_matrix_report_to_word(
     model_name: str = "",
     profile_name: str = "",
 ) -> str:
-    """Write the full matrix statistics Word report."""
+    """Записывает полный отчёт статистики матрицы в Word."""
 
     _require_docx()
     doc = Document()
@@ -384,7 +384,7 @@ def export_matrix_report_to_word(
 
 
 def build_statistics_dataframes(statistics: StatisticsAccumulator) -> dict[str, pd.DataFrame]:
-    """Return the quantitative-statistics sheets as name → DataFrame mapping."""
+    """Возвращает листы количественной статистики в виде словаря «имя → DataFrame»."""
 
     return {
         "Статистика P": pd.DataFrame(statistics.rating_rows()),

@@ -1,4 +1,4 @@
-"""Qt widgets for selecting, editing and persisting phoneme-class profiles."""
+"""Виджеты Qt для выбора, редактирования и сохранения профилей фонемных классов."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ PROFILE_NONE_MESSAGE = "Выберите хотя бы один профиль."
 
 @dataclass
 class ProfileState:
-    """The persisted profile configuration of the application."""
+    """Сохраняемая конфигурация профилей приложения."""
 
     custom_profiles: tuple[PhonemeProfile, ...] = ()
     enabled: tuple[str, ...] = (DEFAULT_PROFILE_NAME,)
@@ -116,7 +116,7 @@ def _as_name_list(raw: Any) -> list[str]:
 
 
 def load_profile_state(store=None) -> ProfileState:
-    """Load profiles, selection and overrides from ``QSettings``."""
+    """Загружает профили, выбор и переопределения из ``QSettings``."""
 
     raw_custom = get_value("profiles/custom", "", store)
     try:
@@ -166,7 +166,7 @@ def load_profile_state(store=None) -> ProfileState:
 
 
 def save_profile_state(state: ProfileState, store=None) -> None:
-    """Persist a profile configuration to ``QSettings``."""
+    """Сохраняет конфигурацию профилей в ``QSettings``."""
 
     state = state.normalized()
     set_value("profiles/custom", profiles_to_json(state.custom_profiles), store)
@@ -176,7 +176,7 @@ def save_profile_state(state: ProfileState, store=None) -> None:
 
 
 class ProfileController(QObject):
-    """Shared source of truth for the active profile configuration."""
+    """Общий источник истины для текущей конфигурации профилей."""
 
     changed = pyqtSignal()
 
@@ -211,7 +211,7 @@ class ProfileController(QObject):
 
 
 class ProfileSelector(QWidget):
-    """Compact profile summary with a button that opens the manager."""
+    """Компактная сводка профиля с кнопкой открытия менеджера."""
 
     def __init__(self, controller: ProfileController | None = None, parent=None):
         super().__init__(parent)
@@ -250,7 +250,7 @@ class ProfileSelector(QWidget):
 
 
 class ProfileManagerDialog(QDialog):
-    """Checkable profile list with live class contents and a preview."""
+    """Список профилей с флажками, содержимым классов и предпросмотром."""
 
     def __init__(self, state: ProfileState, parent=None):
         super().__init__(parent)
@@ -363,7 +363,7 @@ class ProfileManagerDialog(QDialog):
         self._refresh_profile_list()
         self._refresh_preview()
 
-    # -- profile list -------------------------------------------------
+    # -- список профилей ----------------------------------------------
 
     def _all_profiles(self) -> list[PhonemeProfile]:
         return ProfileState(
@@ -436,7 +436,7 @@ class ProfileManagerDialog(QDialog):
         ]
         self._refresh_preview()
 
-    # -- custom profile actions --------------------------------------
+    # -- действия с пользовательским профилем ------------------------
 
     def _existing_names(self, exclude: str | None = None) -> set[str]:
         names = {profile.name.lower() for profile in (*BUILTIN_PROFILES, *self._custom)}
@@ -589,7 +589,7 @@ class ProfileManagerDialog(QDialog):
         except OSError as exc:
             QMessageBox.critical(self, "Экспорт профилей", f"Не удалось сохранить файл:\n{exc}")
 
-    # -- live contents and preview -----------------------------------
+    # -- содержимое и предпросмотр -----------------------------------
 
     def _refresh_preview(self) -> None:
         selected = self._enabled_profiles()
@@ -646,7 +646,7 @@ class ProfileManagerDialog(QDialog):
         enabled = set(self._enabled)
         return [profile for profile in self._all_profiles() if profile.name in enabled]
 
-    # -- result -------------------------------------------------------
+    # -- результат ----------------------------------------------------
 
     def _apply(self) -> None:
         enabled = tuple(profile.name for profile in self._enabled_profiles())
@@ -673,7 +673,7 @@ class ProfileManagerDialog(QDialog):
 
 
 class ProfileEditorDialog(QDialog):
-    """Editor for a single custom profile."""
+    """Редактор одного пользовательского профиля."""
 
     def __init__(
         self,

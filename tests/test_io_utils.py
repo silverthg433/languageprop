@@ -81,7 +81,7 @@ def test_read_dictionary_file_flattens_txt_to_one_column(tmp_path):
     path = tmp_path / "dict.txt"
     path.write_text("молоко,milk\nгород,city\n", encoding="utf-8")
 
-    # Plain text is tokenized, so comma-separated translations become words too.
+    # Текст разбивается на токены, поэтому переводы через запятую тоже становятся словами.
     words, translations = read_dictionary_file(str(path), with_translations=True)
 
     assert words == ["молоко", "milk", "город", "city"]

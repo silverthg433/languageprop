@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "languageprop"
 version = "0.40.0"
-description = "Linguist Assistant: PyQt5 desktop tool for comparative and historical linguistics"
+description = "Помощник лингвиста: настольное приложение на PyQt5 для сравнительно-исторического языкознания"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -42,7 +42,7 @@ line-length = 120
 extend-exclude = ["build", "dist", "venv", ".idea", "__pycache__"]
 
 [tool.ruff.lint]
-# Strictness is raised incrementally; start with correctness + import order.
+# Строгость повышается постепенно: сначала корректность и порядок импортов.
 select = ["B", "C4", "E4", "E7", "E9", "F", "I", "SIM", "UP"]
 
 [tool.mypy]

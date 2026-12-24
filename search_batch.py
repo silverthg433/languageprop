@@ -1,25 +1,26 @@
-"""Prepared-dictionary search pipeline (layers 1–2 vectorised with NumPy).
+"""Пакетный поиск с заранее подготовленным словарём (слои 1–2 на NumPy).
 
-The batch searcher compares every toponym against the whole dictionary, so the
-per-pair work must be cheap: transforming a word, lower-casing it and building
-character sets used to be repeated for every toponym. :class:`PreparedDictionary`
-does that once per batch instead and stores:
+Поиск сравнивает каждый топоним со всем словарём, поэтому работа на пару
+должна быть дешёвой: преобразование слова, нижний регистр и сбор множеств
+символов раньше повторялись для каждого топонима. :class:`PreparedDictionary`
+делает это один раз на пакет и хранит:
 
-* original words and their lower-cased forms,
-* transformed forms for the active Dolgopolsky model and profile,
-* per-word character-count matrices and letter-presence masks for the raw and
-  transformed alphabets.
+* исходные слова и их формы в нижнем регистре;
+* преобразованные формы для текущей модели Долгопольского и профиля;
+* матрицы частот символов и маски наличия букв для исходного и
+  преобразованного алфавитов.
 
-Layers 1–2 then become a few NumPy operations per toponym:
+После этого слои 1–2 — несколько операций NumPy на топоним:
 
-* layer 1 keeps words of sufficient length that share at least one raw letter;
-* layer 2 computes the Ratcliff score as
+* слой 1 оставляет слова достаточной длины, имеющие хотя бы одну общую букву
+  с топонимом в исходном виде;
+* слой 2 считает сходство Ратклиффа как
   ``2 * sum(min(word_count, toponym_count)) / (len_word + len_toponym)``.
 
-Both rules are mathematically identical to :func:`search_core.fast_filter` and
-:func:`search_core.ro_filter`: the counts are integers and the division is the
-same, so the scores match bit for bit and ties keep dictionary order. The third
-layer is reused unchanged from :mod:`search_core`.
+Оба правила математически совпадают с :func:`search_core.fast_filter` и
+:func:`search_core.ro_filter`: счётчики целые, деление то же, поэтому оценки
+совпадают бит в бит, а при равенстве сохраняется порядок словаря. Третий слой
+без изменений берётся из :mod:`search_core`.
 """
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ from search_core import (
     transform_for_search,
 )
 
-#: Default layer-2 truncation; mirrors :func:`search_core.ro_filter`.
+#: Стандартное ограничение слоя 2; как в :func:`search_core.ro_filter`.
 DEFAULT_MAX_CANDIDATES = 10_000_000
 
 
@@ -70,7 +71,7 @@ def _count_vector(text: str, index: dict[str, int], size: int) -> np.ndarray:
 
 @dataclass
 class PreparedDictionary:
-    """Dictionary data reused for every toponym of one batch."""
+    """Данные словаря, переиспользуемые для всех топонимов одного пакета."""
 
     words: list[str]
     raw_lower: list[str]
@@ -95,7 +96,7 @@ class PreparedDictionary:
         transform_type: int = TransformModel.RAW,
         profile: ResolvedProfile | PhonemeProfile | None = None,
     ) -> PreparedDictionary:
-        """Transform, lower-case and count the dictionary once."""
+        """Преобразует, приводит к нижнему регистру и считает словарь один раз."""
 
         word_list = list(words)
         raw_lower = [word.lower() for word in word_list]
@@ -134,7 +135,7 @@ def candidate_indices(
     prepared: PreparedDictionary,
     min_word_length: int = 3,
 ) -> np.ndarray:
-    """Return indices of layer-1 candidates in dictionary order."""
+    """Возвращает индексы кандидатов слоя 1 в порядке словаря."""
 
     columns = _presence_columns((toponym or "").lower(), prepared.raw_index)
     if not columns:
@@ -154,7 +155,7 @@ def prepared_ro_filter(
     transform_type: int = TransformModel.RAW,
     profile: ResolvedProfile | PhonemeProfile | None = None,
 ) -> list[SearchResult]:
-    """Vectorised layer 2 with the same output as :func:`search_core.ro_filter`."""
+    """Векторизованный слой 2 с тем же результатом, что :func:`search_core.ro_filter`."""
 
     if indices.size == 0:
         return []
@@ -162,8 +163,8 @@ def prepared_ro_filter(
     toponym_transformed = transform_for_search(toponym, transform_type, profile)
     top_counts = _count_vector(toponym_transformed, prepared.trans_index, len(prepared.trans_alphabet))
 
-    # Columns the toponym does not use always contribute ``min(0, c) == 0``, so
-    # only the relevant ones need to be intersected.
+    # Столбцы, которых нет в топониме, всегда дают ``min(0, c) == 0``, поэтому
+    # достаточно пересечь только значимые.
     columns = _presence_columns(toponym_transformed, prepared.trans_index)
     common = np.minimum(prepared.trans_counts[np.ix_(indices, columns)], top_counts[columns]).sum(axis=1)
     denominators = prepared.trans_lengths[indices] + len(toponym_transformed)
@@ -204,7 +205,7 @@ def search_toponym(
     should_cancel: Callable[[], bool] | None = None,
     pair_observer: PairObserver | None = None,
 ) -> list[SearchResult]:
-    """Run layers 1–3 for one toponym against a prepared dictionary."""
+    """Запускает слои 1–3 для одного топонима по подготовленному словарю."""
 
     indices = candidate_indices(toponym, prepared, min_word_length)
     candidates = prepared_ro_filter(

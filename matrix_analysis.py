@@ -1,7 +1,7 @@
-"""Similarity matrix construction, sorting and dictionary extraction.
+"""Построение матриц сходства, сортировка и извлечение словаря.
 
-Pure NumPy code shared by the GUI; no Qt or pandas imports so it can be tested
-headlessly.
+Чистый код на NumPy для интерфейса; без Qt и pandas, поэтому тестируется
+без GUI.
 """
 
 from collections.abc import Sequence
@@ -15,7 +15,7 @@ from dolgopolsky import RUSSIAN_ALPHABET, compute_similarity_metrics
 
 @dataclass(frozen=True)
 class D3Metrics:
-    """Metrics for the first-two-consonants (D3) comparison model."""
+    """Метрики модели D3 (сравнение первых двух согласных)."""
 
     s_metric: float
     matches: int
@@ -24,7 +24,7 @@ class D3Metrics:
 
 @dataclass(frozen=True)
 class SortedMatrices:
-    """Row/column permutations and the matrices they produce."""
+    """Перестановки строк и столбцов и полученные из них матрицы."""
 
     row_indices: np.ndarray
     sorted_indices: np.ndarray
@@ -34,7 +34,7 @@ class SortedMatrices:
 
 @dataclass(frozen=True)
 class MatrixStatistics:
-    """Aggregate statistics shown in the results pane."""
+    """Сводная статистика, показываемая на панели результатов."""
 
     avg_value: float
     avg_row_stat: float
@@ -53,10 +53,10 @@ def build_similarity_matrices(
     metric_type: int,
     alphabet: Sequence[str] = RUSSIAN_ALPHABET,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Return ``(coeff_matrix, extra_matrix)`` for every A/B word pair.
+    """Возвращает ``(coeff_matrix, extra_matrix)`` для всех пар слов A/B.
 
-    The extra matrix holds the secondary value of each metric (longest common
-    substring length, raw Levenshtein distance, or zero for vector metrics).
+    В дополнительной матрице — второе значение каждой метрики (длина наибольшей
+    общей подстроки, исходное расстояние Левенштейна или ноль для векторных метрик).
     """
 
     coeff_matrix = np.zeros((len(list_a), len(list_b)), dtype=float)
@@ -70,9 +70,9 @@ def build_similarity_matrices(
 
 
 def sort_matrices(matrix: np.ndarray, extra_matrix: np.ndarray, higher_better: bool) -> SortedMatrices:
-    """Sort rows by their best value and columns within each row.
+    """Сортирует строки по лучшему значению, а столбцы — внутри каждой строки.
 
-    Similarity metrics are sorted descending, distance metrics ascending.
+    Метрики сходства сортируются по убыванию, расстояния — по возрастанию.
     """
 
     if higher_better:
@@ -95,7 +95,7 @@ def sort_matrices(matrix: np.ndarray, extra_matrix: np.ndarray, higher_better: b
 
 
 def compute_matrix_statistics(matrix: np.ndarray, sorted_matrix: np.ndarray, higher_better: bool) -> MatrixStatistics:
-    """Compute means, variances and per-column means of the sorted matrix."""
+    """Считает средние, дисперсии и средние по столбцам отсортированной матрицы."""
 
     avg_value = np.mean(matrix)
     row_vals = np.max(matrix, axis=1) if higher_better else np.min(matrix, axis=1)
@@ -121,7 +121,7 @@ def build_dictionary(
     sorted_indices: np.ndarray,
     top_n: int = 10,
 ) -> list[dict[str, Any]]:
-    """Return the top-``top_n`` B matches for every A word."""
+    """Возвращает ``top_n`` лучших совпадений из B для каждого слова A."""
 
     dictionary: list[dict[str, Any]] = []
     for i in range(sorted_matrix.shape[0]):
@@ -138,7 +138,7 @@ def build_dictionary(
 
 
 def compute_d3_metrics(transformed_a: Sequence[str], transformed_b: Sequence[str]) -> D3Metrics:
-    """Compare two transformed word lists positionally by exact matches."""
+    """Сравнивает два преобразованных списка слов позиционно по точным совпадениям."""
 
     matches = sum(1 for word_a in transformed_a for word_b in transformed_b if word_a == word_b)
     total_pairs = len(transformed_a) * len(transformed_b)

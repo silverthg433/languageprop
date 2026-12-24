@@ -92,10 +92,11 @@ def transform(
     transform_type: int,
     profile: ResolvedProfile | PhonemeProfile | Sequence[PhonemeProfile] | None = None,
 ) -> str:
-    """Transform a word using a Dolgopolsky model (see :class:`TransformModel`).
+    """Преобразует слово по модели Долгопольского (см. :class:`TransformModel`).
 
-    ``profile`` may be a resolved profile, a single profile, a sequence of
-    profiles to merge, or ``None`` for the built-in Russian profile.
+    ``profile`` может быть разрешённым профилем, одним профилем,
+    последовательностью профилей для объединения или ``None`` для встроенного
+    русского профиля.
     """
 
     if not word or transform_type == TransformModel.RAW:
@@ -141,7 +142,7 @@ def transform(
 
 
 def common_letters_count(s1: str, s2: str) -> int:
-    """Count letters shared by both strings, honouring multiplicity."""
+    """Считает общие буквы двух строк с учётом кратности."""
 
     if not s1 or not s2:
         return 0
@@ -151,7 +152,7 @@ def common_letters_count(s1: str, s2: str) -> int:
 
 
 def ratcliff_similarity(word1: str, word2: str) -> float:
-    """Return a Ratcliff/Obershelp-style common-letter similarity score."""
+    """Возвращает сходство по Ратклиффу–Обершелпу на основе общих букв."""
 
     if not word1 or not word2:
         return 0.0
@@ -162,7 +163,7 @@ def ratcliff_similarity(word1: str, word2: str) -> float:
 
 
 def lcs_length(a: str, b: str) -> int:
-    """Return the length of the longest common subsequence."""
+    """Возвращает длину наибольшей общей подпоследовательности."""
 
     a = (a or "").lower()
     b = (b or "").lower()
@@ -180,7 +181,7 @@ def lcs_length(a: str, b: str) -> int:
 
 
 def longest_common_substring_length(s1: str, s2: str) -> int:
-    """Return the length of the longest common substring."""
+    """Возвращает длину наибольшей общей подстроки."""
 
     s1 = (s1 or "").lower()
     s2 = (s2 or "").lower()
@@ -201,7 +202,7 @@ def longest_common_substring_length(s1: str, s2: str) -> int:
 
 
 def longest_common_substring_info(s1: str, s2: str) -> tuple[int, int, int]:
-    """Return ``(start1, start2, length)`` of the longest common substring."""
+    """Возвращает ``(start1, start2, length)`` наибольшей общей подстроки."""
 
     s1_lower = (s1 or "").lower()
     s2_lower = (s2 or "").lower()
@@ -226,7 +227,7 @@ def longest_common_substring_info(s1: str, s2: str) -> tuple[int, int, int]:
 
 
 def longest_common_prefix(s1: str, s2: str) -> int:
-    """Return the number of leading characters shared by both strings."""
+    """Возвращает число общих начальных символов двух строк."""
 
     s1_lower = (s1 or "").lower()
     s2_lower = (s2 or "").lower()
@@ -240,7 +241,7 @@ def longest_common_prefix(s1: str, s2: str) -> int:
 
 
 def levenshtein_distance(s1: str, s2: str) -> int:
-    """Return the Levenshtein edit distance between two strings."""
+    """Возвращает расстояние Левенштейна между строками."""
 
     s1 = (s1 or "").lower()
     s2 = (s2 or "").lower()
@@ -261,7 +262,7 @@ def levenshtein_distance(s1: str, s2: str) -> int:
 
 
 def letter_frequency_vector(word: str, alphabet: Sequence[str] = RUSSIAN_ALPHABET) -> np.ndarray:
-    """Return counts of ``alphabet`` letters contained in ``word``."""
+    """Возвращает количества букв из ``alphabet``, входящих в ``word``."""
 
     word_lower = (word or "").lower()
     freq = np.zeros(len(alphabet), dtype=float)
@@ -274,7 +275,7 @@ def letter_frequency_vector(word: str, alphabet: Sequence[str] = RUSSIAN_ALPHABE
 
 
 def compute_lcs_metric(word1: str, word2: str) -> tuple[float, int]:
-    """Return the LCS-based similarity coefficient and LCS length."""
+    """Возвращает коэффициент сходства по LCS и длину LCS."""
 
     start1, start2, lcs_len = longest_common_substring_info(word1, word2)
     prefix1 = word1[:start1]
@@ -298,7 +299,7 @@ def compute_lcs_metric(word1: str, word2: str) -> tuple[float, int]:
 
 
 def compute_lev_metric(word1: str, word2: str) -> tuple[float, int]:
-    """Return the normalized Levenshtein similarity and raw distance."""
+    """Возвращает нормированное сходство по Левенштейну и исходное расстояние."""
 
     dist = levenshtein_distance(word1, word2)
     max_len = max(len(word1), len(word2))
@@ -309,10 +310,10 @@ def compute_lev_metric(word1: str, word2: str) -> tuple[float, int]:
 def compute_similarity_metrics(
     word1: str, word2: str, metric_type: int, alphabet: Sequence[str] = RUSSIAN_ALPHABET
 ) -> tuple[float, float]:
-    """Dispatch to a metric by :class:`Metric` index.
+    """Выбирает метрику по индексу :class:`Metric`.
 
-    The first tuple item is the score and the second is an auxiliary value
-    (substring/LCS length or raw distance, depending on the metric).
+    Первый элемент кортежа — оценка, второй — вспомогательное значение
+    (длина подстроки/LCS или исходное расстояние, в зависимости от метрики).
     """
 
     if metric_type == Metric.RATCLIFF:
@@ -347,7 +348,7 @@ def compute_ranking_sum(
     model_index: int,
     profile: ResolvedProfile | PhonemeProfile | Sequence[PhonemeProfile] | None = None,
 ) -> tuple[float, float, float, float]:
-    """Return ``(SUM, RO, LCS2, LEV)`` used by toponym ranking."""
+    """Возвращает ``(SUM, RO, LCS2, LEV)`` для ранжирования топонимов."""
 
     t_top = transform(top, model_index, profile)
     t_cand = transform(cand, model_index, profile)

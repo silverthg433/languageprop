@@ -11,7 +11,7 @@ from verification_extension import VerificationSuite
 
 
 class _FakeApp:
-    """Minimal app stub for tests that need matrix-based verification."""
+    """Минимальная заглушка приложения для тестов матричной верификации."""
 
     transform_type = TransformModel.RAW
     metric_type = Metric.RATCLIFF
@@ -27,7 +27,7 @@ class _FakeApp:
 
 
 class _ProfileApp(_FakeApp):
-    """App stub whose active transform alphabet differs from source letters."""
+    """Заглушка приложения, у которой алфавит активного преобразования отличается от исходных букв."""
 
     transform_type = TransformModel.VOWELS_TO_H
 

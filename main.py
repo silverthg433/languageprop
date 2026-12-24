@@ -784,7 +784,7 @@ class ToponymDialog(QDialog):
 
 
 class InfoDialog(QDialog):
-    """Simple scroll-free information dialog for about/shortcut help."""
+    """Простое информационное окно без прокрутки для справки и окна «О программе»."""
 
     def __init__(self, title: str, heading: str, body: str, parent=None):
         super().__init__(parent)
@@ -1331,7 +1331,7 @@ class WordProcessingApp(QWidget):
         self.export_complex_dict_button.setEnabled(not is_d3)
 
     def active_alphabet(self):
-        """Return the alphabet matching the active profile and transform model."""
+        """Возвращает алфавит для текущего профиля и модели преобразования."""
 
         return list(alphabet_for_transform(self.profile_controller.resolved, self.transform_type))
 
@@ -1662,10 +1662,10 @@ class WordProcessingApp(QWidget):
 
 
 def run_self_test() -> int:
-    """Write a startup marker for frozen-build smoke tests.
+    """Пишет маркер запуска для smoke-теста собранного exe.
 
-    All heavy modules (NumPy, pandas, matplotlib, PyQt5) are imported at module
-    load time, so reaching this function proves they were bundled correctly.
+    Тяжёлые модули (NumPy, pandas, matplotlib, PyQt5) импортируются при загрузке
+    модуля, поэтому попадание сюда подтверждает, что они попали в сборку.
     """
 
     marker = os.environ.get("LINGUIST_SELFTEST_MARKER")

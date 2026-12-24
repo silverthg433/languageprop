@@ -1,4 +1,4 @@
-"""Small reusable Qt widgets for file drag-and-drop targets."""
+"""Небольшие переиспользуемые виджеты Qt для перетаскивания файлов."""
 
 from collections.abc import Callable, Iterable
 
@@ -20,7 +20,7 @@ def _dropped_file(event: object) -> str | None:
 
 
 class FileDropTextEdit(QTextEdit):
-    """Read-only text area that loads a dropped file through a callback."""
+    """Текстовое поле только для чтения, загружающее перетащенный файл через callback."""
 
     def __init__(self, on_file: Callable[[str], None], parent=None):
         super().__init__(parent)
@@ -49,7 +49,7 @@ class FileDropTextEdit(QTextEdit):
 
 
 class FileDropLabel(QLabel):
-    """Status label that accepts a dropped file and forwards its path."""
+    """Метка состояния, принимающая перетащенный файл и передающая его путь."""
 
     def __init__(self, on_file: Callable[[str], None], text: str = "", parent=None):
         super().__init__(text, parent)

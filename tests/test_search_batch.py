@@ -1,7 +1,7 @@
-"""Equivalence tests for the prepared-dictionary (vectorised) search pipeline.
+"""Тесты эквивалентности пакетного поиска с подготовленным словарём (векторизованная версия).
 
-The optimised path must return exactly the same candidates, scores, order and
-statistics as the original Python loop in :mod:`search_core`.
+Оптимизированный путь должен возвращать ровно тех же кандидатов, оценки, порядок
+и статистику, что и исходный цикл Python в :mod:`search_core`.
 """
 
 import random

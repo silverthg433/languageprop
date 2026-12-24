@@ -76,11 +76,11 @@ class SearchWorker(QThread):
         self.params = params
         self.prepared = prepared
         self.cancelled = False
-        # Every scored pair is counted here, before top-N truncation.
+        # Здесь учитывается каждая оценённая пара — до обрезки top-N.
         self.statistics = StatisticsAccumulator()
 
     def _prepared(self):
-        """Return the prepared dictionary, building it once per batch."""
+        """Возвращает подготовленный словарь, строя его один раз за пакет."""
 
         if self.prepared is None:
             self.status.emit("Подготовка словаря...")
@@ -498,7 +498,7 @@ class BatchSearcherDialog(QDialog):
             )
 
             self.dictionary, self.translations = read_dictionary_file(file_path, has_translations)
-            # The prepared dictionary depends on the loaded words.
+            # Подготовленный словарь зависит от загруженных слов.
             self._prepared_cache = None
 
             self.dictionary_loaded = True
@@ -660,7 +660,7 @@ class BatchSearcherDialog(QDialog):
             return
 
         self.all_results = []
-        # ``None`` disables the statistics sheets when the user turns them off.
+        # ``None`` отключает листы статистики, когда пользователь их выключил.
         self.all_statistics = StatisticsAccumulator() if self.collect_stats_check.isChecked() else None
         self.batch_workers = []
         self.current_search_index = 0
@@ -694,7 +694,7 @@ class BatchSearcherDialog(QDialog):
         self.start_next_search()
 
     def _cached_prepared(self, params):
-        """Return the prepared dictionary when it matches the active model/profile."""
+        """Возвращает подготовленный словарь, если он соответствует текущей модели и профилю."""
 
         cache = self._prepared_cache
         if cache is None:
@@ -757,7 +757,7 @@ class BatchSearcherDialog(QDialog):
         if worker_statistics is not None and self.all_statistics is not None:
             self.all_statistics.merge(worker_statistics)
 
-        # Reuse the dictionary prepared by the worker for later toponyms.
+        # Переиспользуем словарь, подготовленный воркером, для следующих топонимов.
         prepared = getattr(worker, "prepared", None)
         worker_params = getattr(worker, "params", {}) or {}
         if prepared is not None and self._cached_prepared(worker_params) is None:

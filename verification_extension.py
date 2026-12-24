@@ -76,7 +76,7 @@ class VerificationSuite:
         return pm
 
     def _noise_alphabet(self) -> list[str]:
-        """Return source letters of the active profile, not transform tokens."""
+        """Возвращает исходные буквы активного профиля, а не токены преобразования."""
 
         controller = getattr(self.app, "profile_controller", None)
         resolved = getattr(controller, "resolved", None)
@@ -92,7 +92,7 @@ class VerificationSuite:
         return self.russian_alphabet
 
     def _noise_vowels(self) -> set[str]:
-        """Return vowel characters from the active profile, with a Russian fallback."""
+        """Возвращает гласные активного профиля с запасным русским набором."""
 
         controller = getattr(self.app, "profile_controller", None)
         resolved = getattr(controller, "resolved", None)
@@ -146,13 +146,13 @@ class VerificationSuite:
                 letters = [word[0]]
 
         elif noise_type == NoiseType.MIXED:
-            # apply a cascade of smaller-level distortions
+            # применяем каскад искажений меньшего уровня
             letters = list(self._distort_word("".join(letters), "substitute", min(100, lvl // 2), rng))
             letters = list(self._distort_word("".join(letters), "delete", min(100, lvl // 3), rng))
             letters = list(self._distort_word("".join(letters), "transpose", min(100, lvl // 4), rng))
 
         elif noise_type == NoiseType.PHONETIC_SUBS:
-            # replace by phonetically similar letters with prob lvl%
+            # заменяем на фонетически похожие буквы с вероятностью lvl%
             for i, ch in enumerate(letters):
                 if rng.randint(0, 99) < lvl:
                     subs = self.phonetic_map.get(ch, None)
@@ -163,7 +163,7 @@ class VerificationSuite:
                             letters[i] = rand_char()
 
         elif noise_type == NoiseType.OCR_LIKE:
-            # common OCR confusions (coarse) with prob lvl%
+            # типичные OCR-путаницы (грубо) с вероятностью lvl%
             ocr_map = {
                 "о": "0",
                 "0": "о",
@@ -390,15 +390,15 @@ class VerificationSuite:
         if Document is None:
             raise RuntimeError("python-docx not installed (pip install python-docx)")
         doc = Document()
-        doc.add_heading("Verification report", level=1)
-        doc.add_paragraph("Automatically generated verification results.")
+        doc.add_heading("Отчёт о верификации", level=1)
+        doc.add_paragraph("Результаты верификации сформированы автоматически.")
 
         for noise, table in results.items():
-            doc.add_heading(f"Noise: {noise}", level=2)
+            doc.add_heading(f"Шум: {noise}", level=2)
             rows = sorted((k, v) for k, v in table.items() if isinstance(k, (int, float)))
             t = doc.add_table(rows=1, cols=7)
             hdr = t.rows[0].cells
-            hdr[0].text = "Level"
+            hdr[0].text = "Уровень"
             hdr[1].text = "Top1"
             hdr[2].text = "Top5"
             hdr[3].text = "Top10"
@@ -420,13 +420,13 @@ class VerificationSuite:
                 ex = vals.get("examples", [])
                 if not ex:
                     continue
-                doc.add_paragraph(f"Level {lvl}:", style="Intense Quote")
+                doc.add_paragraph(f"Уровень {lvl}:", style="Intense Quote")
                 max_rows = min(len(ex), 1000)
                 t_ex = doc.add_table(rows=1, cols=3)
                 hdr = t_ex.rows[0].cells
-                hdr[0].text = "Index"
-                hdr[1].text = "Orig"
-                hdr[2].text = "Distorted"
+                hdr[0].text = "Индекс"
+                hdr[1].text = "Исходное"
+                hdr[2].text = "Искажённое"
                 for i, (orig, dist) in enumerate(ex[:max_rows], start=1):
                     rc = t_ex.add_row().cells
                     rc[0].text = str(i)
@@ -436,7 +436,7 @@ class VerificationSuite:
         if include_plots:
             pngs = self._save_plots(results, out_dir=os.path.dirname(filename) or ".")
             doc.add_page_break()
-            doc.add_heading("Plots", level=1)
+            doc.add_heading("Графики", level=1)
             for p in pngs:
                 with contextlib.suppress(Exception):
                     doc.add_picture(p, width=Inches(6))
@@ -451,17 +451,17 @@ class VerificationSuite:
         v = QVBoxLayout()
 
         hl1 = QHBoxLayout()
-        hl1.addWidget(QLabel("Levels (%):"))
+        hl1.addWidget(QLabel("Уровни (%):"))
         self.levels_edit = QLineEdit()
-        self.levels_edit.setPlaceholderText("e.g. 0,10,20,30,40,50")
+        self.levels_edit.setPlaceholderText("например: 0,10,20,30,40,50")
         self.levels_edit.setText("0,10,20,30,40,50")
         hl1.addWidget(self.levels_edit)
         v.addLayout(hl1)
 
         hl2 = QHBoxLayout()
-        hl2.addWidget(QLabel("Trials:"))
+        hl2.addWidget(QLabel("Испытаний:"))
         self.trials_edit = QLineEdit()
-        self.trials_edit.setPlaceholderText("e.g. 5")
+        self.trials_edit.setPlaceholderText("например: 5")
         self.trials_edit.setText("5")
         hl2.addWidget(self.trials_edit)
         v.addLayout(hl2)
@@ -553,29 +553,29 @@ class VerificationSuite:
 
     def _on_export_xlsx(self) -> None:
         if self._last_results is None:
-            QMessageBox.warning(None, "No results", "Run verification first")
+            QMessageBox.warning(None, "Нет результатов", "Сначала запустите верификацию")
             return
-        fname, _ = QFileDialog.getSaveFileName(None, "Save Excel", "verification_report.xlsx", "Excel files (*.xlsx)")
+        fname, _ = QFileDialog.getSaveFileName(None, "Сохранить Excel", "verification_report.xlsx", "Файлы Excel (*.xlsx)")
         if not fname:
             return
         try:
             self.export_results_to_excel(self._last_results, fname)
-            QMessageBox.information(None, "Saved", f"Saved to {fname}")
+            QMessageBox.information(None, "Сохранено", f"Файл сохранён: {fname}")
         except Exception as e:
-            QMessageBox.critical(None, "Error", str(e))
+            QMessageBox.critical(None, "Ошибка", str(e))
 
     def _on_export_docx(self) -> None:
         if self._last_results is None:
-            QMessageBox.warning(None, "No results", "Run verification first")
+            QMessageBox.warning(None, "Нет результатов", "Сначала запустите верификацию")
             return
         if Document is None:
-            QMessageBox.critical(None, "Missing package", "python-docx is required to export to Word")
+            QMessageBox.critical(None, "Нет пакета", "Для экспорта в Word нужен python-docx")
             return
-        fname, _ = QFileDialog.getSaveFileName(None, "Save Word", "verification_report.docx", "Word files (*.docx)")
+        fname, _ = QFileDialog.getSaveFileName(None, "Сохранить Word", "verification_report.docx", "Файлы Word (*.docx)")
         if not fname:
             return
         try:
             self.export_results_to_word(self._last_results, fname, include_plots=True)
-            QMessageBox.information(None, "Saved", f"Saved to {fname}")
+            QMessageBox.information(None, "Сохранено", f"Файл сохранён: {fname}")
         except Exception as e:
-            QMessageBox.critical(None, "Error", str(e))
+            QMessageBox.critical(None, "Ошибка", str(e))

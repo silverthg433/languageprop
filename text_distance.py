@@ -1,28 +1,27 @@
-"""Fast edit-distance primitives used inside the search pipeline.
+"""Быстрые примитивы расстояний для поиска.
 
-The bit-parallel implementations below (Myers for Levenshtein, the
-Crochemore-style bit-vector for LCS) produce exactly the same integers as the
-dynamic-programming reference functions in :mod:`dolgopolsky`, but run in
-``O(len(text))`` big-integer operations instead of ``O(len(a) * len(b))`` Python
-loops. They are heavily used by the third search layer, where millions of short
-word pairs are compared.
+Бит-параллельные реализации ниже (алгоритм Майерса для Левенштейна и
+бит-вектор в духе Крочмора для LCS) дают ровно те же целые числа, что и
+эталонные функции динамического программирования в :mod:`dolgopolsky`, но
+выполняются за ``O(len(text))`` операций с большими целыми вместо
+``O(len(a) * len(b))`` циклов Python. Они активно используются в третьем слое
+поиска, где сравниваются миллионы пар коротких слов.
 
-Both functions lower-case their arguments exactly like the reference functions,
-so they are drop-in replacements. Strings longer than :data:`BIT_LIMIT`
-characters fall back to the reference implementation to keep big-integer shifts
-bounded.
+Обе функции приводят аргументы к нижнему регистру так же, как эталонные,
+поэтому полностью их заменяют. Строки длиннее :data:`BIT_LIMIT` символов
+передаются в эталонную реализацию, чтобы ограничить сдвиги больших целых.
 """
 
 from __future__ import annotations
 
 from dolgopolsky import lcs_length, levenshtein_distance
 
-#: Beyond this length the fallback DP is used (real words are far shorter).
+#: Начиная с этой длины используется DP; реальные слова намного короче.
 BIT_LIMIT = 512
 
 
 def levenshtein_distance_fast(first: str, second: str) -> int:
-    """Return the classic Levenshtein distance (Myers bit-vector)."""
+    """Возвращает классическое расстояние Левенштейна (бит-вектор Майерса)."""
 
     first = (first or "").lower()
     second = (second or "").lower()
@@ -66,7 +65,7 @@ def levenshtein_distance_fast(first: str, second: str) -> int:
 
 
 def lcs_length_fast(first: str, second: str) -> int:
-    """Return the longest common subsequence length (bit-vector)."""
+    """Возвращает длину наибольшей общей подпоследовательности (бит-вектор)."""
 
     first = (first or "").lower()
     second = (second or "").lower()
@@ -82,8 +81,8 @@ def lcs_length_fast(first: str, second: str) -> int:
     for index, char in enumerate(second):
         matches[char] = matches.get(char, 0) | (1 << index)
 
-    # Bits above ``pattern_length`` accumulate the LCS length, so the result is
-    # the popcount of the shifted state.
+    # Биты выше ``pattern_length`` накапливают длину LCS, поэтому результат —
+    # popcount сдвинутого состояния.
     state = (1 << pattern_length) - 1
     for char in first:
         overlap = state & matches.get(char, 0)
